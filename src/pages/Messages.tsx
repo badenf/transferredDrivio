@@ -5,7 +5,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { ChevronLeft, Send, User } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { ChevronLeft, MessageSquarePlus, Send, User, Search } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -30,8 +37,13 @@ interface Message {
   created_at: string;
 }
 
+interface SearchUser {
+  user_id: string;
+  full_name: string;
+}
+
 export default function Messages() {
-  const { user, loading } = useAuth();
+  const { user, userRole, loading } = useAuth();
   const navigate = useNavigate();
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -41,6 +53,12 @@ export default function Messages() {
   const [loadingConversations, setLoadingConversations] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [isSending, setIsSending] = useState(false);
+
+  // New message dialog state
+  const [isNewMessageOpen, setIsNewMessageOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<SearchUser[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -226,6 +244,59 @@ export default function Messages() {
     }
   };
 
+  const handleSearchUsers = async (query: string) => {
+    setSearchQuery(query);
+    if (!query.trim()) {
+      setSearchResults([]);
+      return;
+    }
+
+    setIsSearching(true);
+    try {
+      // Search profiles that are not the current user
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('user_id, full_name')
+        .neq('user_id', user!.id)
+        .ilike('full_name', `%${query}%`)
+        .limit(10);
+
+      if (error) throw error;
+      setSearchResults(data || []);
+    } catch (error) {
+      console.error('Error searching users:', error);
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const handleStartConversation = (selectedUser: SearchUser) => {
+    // Check if conversation already exists
+    const existingConv = conversations.find(
+      (c) => c.other_user_id === selectedUser.user_id
+    );
+
+    if (existingConv) {
+      handleSelectConversation(existingConv);
+    } else {
+      // Create a new conversation entry
+      const newConv: Conversation = {
+        id: selectedUser.user_id,
+        other_user_id: selectedUser.user_id,
+        other_user_name: selectedUser.full_name,
+        last_message: '',
+        last_message_time: new Date().toISOString(),
+        unread_count: 0,
+      };
+      setSelectedConversation(newConv);
+      setMessages([]);
+    }
+
+    setIsNewMessageOpen(false);
+    setSearchQuery('');
+    setSearchResults([]);
+  };
+
   if (loading || loadingConversations) {
     return (
       <Layout showFooter={false}>
@@ -246,15 +317,68 @@ export default function Messages() {
             selectedConversation && 'hidden md:block'
           )}>
             <CardContent className="h-full p-0">
-              <div className="border-b p-4">
+              <div className="flex items-center justify-between border-b p-4">
                 <h2 className="font-heading font-semibold">Messages</h2>
+                <Dialog open={isNewMessageOpen} onOpenChange={setIsNewMessageOpen}>
+                  <DialogTrigger asChild>
+                    <Button size="icon" variant="ghost">
+                      <MessageSquarePlus className="h-5 w-5" />
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>New Message</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                      <div className="relative">
+                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                          placeholder="Search by name..."
+                          value={searchQuery}
+                          onChange={(e) => handleSearchUsers(e.target.value)}
+                          className="pl-9"
+                        />
+                      </div>
+                      <ScrollArea className="max-h-64">
+                        {isSearching ? (
+                          <div className="flex items-center justify-center py-4">
+                            <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                          </div>
+                        ) : searchResults.length > 0 ? (
+                          <div className="space-y-1">
+                            {searchResults.map((result) => (
+                              <button
+                                key={result.user_id}
+                                onClick={() => handleStartConversation(result)}
+                                className="flex w-full items-center gap-3 rounded-md p-2 text-left transition-colors hover:bg-muted"
+                              >
+                                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary">
+                                  <User className="h-4 w-4" />
+                                </div>
+                                <span className="font-medium">{result.full_name}</span>
+                              </button>
+                            ))}
+                          </div>
+                        ) : searchQuery ? (
+                          <p className="py-4 text-center text-sm text-muted-foreground">
+                            No users found
+                          </p>
+                        ) : (
+                          <p className="py-4 text-center text-sm text-muted-foreground">
+                            Type a name to search
+                          </p>
+                        )}
+                      </ScrollArea>
+                    </div>
+                  </DialogContent>
+                </Dialog>
               </div>
 
               {conversations.length === 0 ? (
                 <div className="p-4 text-center text-muted-foreground">
                   <p>No conversations yet</p>
                   <p className="text-sm">
-                    Messages with instructors will appear here
+                    Start a new message using the button above
                   </p>
                 </div>
               ) : (

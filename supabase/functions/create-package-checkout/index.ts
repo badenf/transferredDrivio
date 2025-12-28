@@ -20,14 +20,21 @@ serve(async (req) => {
   try {
     logStep("Function started");
 
-    const supabaseClient = createClient(
+    // Use anon key for auth operations
+    const supabaseAuth = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_ANON_KEY") ?? ""
     );
 
+    // Use service role key for database operations (bypasses RLS)
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+    );
+
     const authHeader = req.headers.get("Authorization")!;
     const token = authHeader.replace("Bearer ", "");
-    const { data: { user }, error: userError } = await supabaseClient.auth.getUser(token);
+    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser(token);
 
     if (userError || !user) {
       logStep("Auth error", { error: userError?.message });
@@ -43,7 +50,7 @@ serve(async (req) => {
     logStep("Request data", { packageId, instructorId, totalAmount, packageName, lessonCount });
 
     // Get instructor's Connect account
-    const { data: instructor, error: instructorError } = await supabaseClient
+    const { data: instructor, error: instructorError } = await supabaseAdmin
       .from("instructor_profiles")
       .select("id, stripe_connect_account_id, user_id")
       .eq("id", instructorId)
@@ -58,7 +65,7 @@ serve(async (req) => {
     }
 
     // Get instructor name
-    const { data: instructorProfile } = await supabaseClient
+    const { data: instructorProfile } = await supabaseAdmin
       .from("profiles")
       .select("full_name")
       .eq("user_id", instructor.user_id)
@@ -75,7 +82,7 @@ serve(async (req) => {
     }
 
     // Get platform settings for commission calculation
-    const { data: settings } = await supabaseClient
+    const { data: settings } = await supabaseAdmin
       .from("platform_settings")
       .select("key, value");
 

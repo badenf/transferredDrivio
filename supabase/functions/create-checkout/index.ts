@@ -13,14 +13,21 @@ serve(async (req) => {
   }
 
   try {
-    const supabaseClient = createClient(
+    // Use anon key for auth operations
+    const supabaseAuth = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_ANON_KEY") ?? ""
     );
 
+    // Use service role key for database operations (bypasses RLS)
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+    );
+
     const authHeader = req.headers.get("Authorization")!;
     const token = authHeader.replace("Bearer ", "");
-    const { data: { user }, error: userError } = await supabaseClient.auth.getUser(token);
+    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser(token);
 
     if (userError || !user) {
       console.error("Auth error:", userError);
@@ -34,7 +41,7 @@ serve(async (req) => {
     console.log("Creating checkout session for bookings:", bookingIds, "amount:", totalAmount);
 
     // Get instructor's Connect account
-    const { data: instructor, error: instructorError } = await supabaseClient
+    const { data: instructor, error: instructorError } = await supabaseAdmin
       .from("instructor_profiles")
       .select("id, stripe_connect_account_id, completed_lessons_count, subscription_tier")
       .eq("id", instructorId)
@@ -56,7 +63,7 @@ serve(async (req) => {
     }
 
     // Get platform settings for commission calculation
-    const { data: settings } = await supabaseClient
+    const { data: settings } = await supabaseAdmin
       .from("platform_settings")
       .select("key, value");
 
@@ -142,7 +149,7 @@ serve(async (req) => {
     const payoutPerLesson = (instructorPayout / 100) / bookingIdArray.length;
 
     for (const bookingId of bookingIdArray) {
-      await supabaseClient.from("transactions").insert({
+      const { error: txError } = await supabaseAdmin.from("transactions").insert({
         booking_id: bookingId,
         instructor_id: instructorId,
         learner_id: user.id,
@@ -153,6 +160,9 @@ serve(async (req) => {
         status: "pending",
         stripe_payment_intent_id: session.payment_intent as string,
       });
+      if (txError) {
+        console.error("Error creating transaction:", txError);
+      }
     }
 
     return new Response(JSON.stringify({ url: session.url }), {

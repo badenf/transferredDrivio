@@ -186,12 +186,16 @@ export type Database = {
           areas_covered: string[]
           bio: string | null
           certifications: string[] | null
+          completed_lessons_count: number | null
           created_at: string
           gender: string | null
           hourly_rate: number
           id: string
           is_available: boolean | null
           languages: string[] | null
+          stripe_connect_account_id: string | null
+          stripe_connect_onboarded: boolean | null
+          subscription_tier: string | null
           transmission_type: Database["public"]["Enums"]["transmission_type"]
           updated_at: string
           user_id: string
@@ -204,12 +208,16 @@ export type Database = {
           areas_covered?: string[]
           bio?: string | null
           certifications?: string[] | null
+          completed_lessons_count?: number | null
           created_at?: string
           gender?: string | null
           hourly_rate?: number
           id?: string
           is_available?: boolean | null
           languages?: string[] | null
+          stripe_connect_account_id?: string | null
+          stripe_connect_onboarded?: boolean | null
+          subscription_tier?: string | null
           transmission_type?: Database["public"]["Enums"]["transmission_type"]
           updated_at?: string
           user_id: string
@@ -222,12 +230,16 @@ export type Database = {
           areas_covered?: string[]
           bio?: string | null
           certifications?: string[] | null
+          completed_lessons_count?: number | null
           created_at?: string
           gender?: string | null
           hourly_rate?: number
           id?: string
           is_available?: boolean | null
           languages?: string[] | null
+          stripe_connect_account_id?: string | null
+          stripe_connect_onboarded?: boolean | null
+          subscription_tier?: string | null
           transmission_type?: Database["public"]["Enums"]["transmission_type"]
           updated_at?: string
           user_id?: string
@@ -235,6 +247,33 @@ export type Database = {
           vehicle_model?: string | null
           vehicle_year?: number | null
           years_experience?: number | null
+        }
+        Relationships: []
+      }
+      lesson_packages: {
+        Row: {
+          created_at: string
+          discount_percentage: number
+          id: string
+          is_active: boolean
+          lesson_count: number
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          discount_percentage?: number
+          id?: string
+          is_active?: boolean
+          lesson_count: number
+          name: string
+        }
+        Update: {
+          created_at?: string
+          discount_percentage?: number
+          id?: string
+          is_active?: boolean
+          lesson_count?: number
+          name?: string
         }
         Relationships: []
       }
@@ -275,6 +314,87 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      package_purchases: {
+        Row: {
+          expires_at: string | null
+          id: string
+          instructor_id: string
+          learner_id: string
+          lessons_remaining: number
+          package_id: string
+          purchased_at: string
+          status: string
+          stripe_payment_intent_id: string | null
+          total_paid: number
+        }
+        Insert: {
+          expires_at?: string | null
+          id?: string
+          instructor_id: string
+          learner_id: string
+          lessons_remaining: number
+          package_id: string
+          purchased_at?: string
+          status?: string
+          stripe_payment_intent_id?: string | null
+          total_paid: number
+        }
+        Update: {
+          expires_at?: string | null
+          id?: string
+          instructor_id?: string
+          learner_id?: string
+          lessons_remaining?: number
+          package_id?: string
+          purchased_at?: string
+          status?: string
+          stripe_payment_intent_id?: string | null
+          total_paid?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "package_purchases_instructor_id_fkey"
+            columns: ["instructor_id"]
+            isOneToOne: false
+            referencedRelation: "instructor_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "package_purchases_package_id_fkey"
+            columns: ["package_id"]
+            isOneToOne: false
+            referencedRelation: "lesson_packages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      platform_settings: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          key: string
+          updated_at: string
+          value: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          key: string
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          key?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
       }
       profiles: {
         Row: {
@@ -347,6 +467,75 @@ export type Database = {
           },
           {
             foreignKeyName: "reviews_instructor_id_fkey"
+            columns: ["instructor_id"]
+            isOneToOne: false
+            referencedRelation: "instructor_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      transactions: {
+        Row: {
+          booking_id: string | null
+          commission_amount: number
+          commission_rate: number
+          created_at: string
+          id: string
+          instructor_id: string
+          instructor_payout: number
+          learner_id: string
+          lesson_price: number
+          paid_at: string | null
+          status: string
+          stripe_payment_intent_id: string | null
+          stripe_transfer_id: string | null
+          transferred_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          booking_id?: string | null
+          commission_amount: number
+          commission_rate: number
+          created_at?: string
+          id?: string
+          instructor_id: string
+          instructor_payout: number
+          learner_id: string
+          lesson_price: number
+          paid_at?: string | null
+          status?: string
+          stripe_payment_intent_id?: string | null
+          stripe_transfer_id?: string | null
+          transferred_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          booking_id?: string | null
+          commission_amount?: number
+          commission_rate?: number
+          created_at?: string
+          id?: string
+          instructor_id?: string
+          instructor_payout?: number
+          learner_id?: string
+          lesson_price?: number
+          paid_at?: string | null
+          status?: string
+          stripe_payment_intent_id?: string | null
+          stripe_transfer_id?: string | null
+          transferred_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transactions_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_instructor_id_fkey"
             columns: ["instructor_id"]
             isOneToOne: false
             referencedRelation: "instructor_profiles"

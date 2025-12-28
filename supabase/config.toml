@@ -1,1 +1,19 @@
 project_id = "mvnavblmavnbsvpjwrrc"
+
+[functions.create-connect-account]
+verify_jwt = true
+
+[functions.create-payment-intent]
+verify_jwt = true
+
+[functions.process-lesson-completion]
+verify_jwt = false
+
+[functions.handle-cancellation]
+verify_jwt = true
+
+[functions.stripe-webhook]
+verify_jwt = false
+
+[functions.get-connect-dashboard-link]
+verify_jwt = true

@@ -7,9 +7,11 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { Search, MapPin, Star, Car, Filter, X, Globe, User } from 'lucide-react';
+import { Search, MapPin, Star, Car, Filter, X, Globe, User, Heart } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { useAuth } from '@/hooks/useAuth';
+import { toast } from 'sonner';
 
 interface Instructor {
   id: string;
@@ -30,10 +32,13 @@ interface Instructor {
   } | null;
   average_rating: number | null;
   review_count: number;
+  is_favourite?: boolean;
 }
 
 export default function Instructors() {
+  const { user, userRole } = useAuth();
   const [instructors, setInstructors] = useState<Instructor[]>([]);
+  const [favourites, setFavourites] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [searchLocation, setSearchLocation] = useState('');
   const [transmissionFilter, setTransmissionFilter] = useState<string>('all');
@@ -48,7 +53,10 @@ export default function Instructors() {
 
   useEffect(() => {
     fetchInstructors();
-  }, []);
+    if (user && userRole === 'learner') {
+      fetchFavourites();
+    }
+  }, [user, userRole]);
 
   const fetchInstructors = async () => {
     try {
@@ -98,6 +106,64 @@ export default function Instructors() {
       console.error('Error fetching instructors:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchFavourites = async () => {
+    if (!user) return;
+    try {
+      const { data } = await supabase
+        .from('favourites')
+        .select('instructor_id')
+        .eq('learner_id', user.id);
+      
+      setFavourites(new Set((data || []).map(f => f.instructor_id)));
+    } catch (error) {
+      console.error('Error fetching favourites:', error);
+    }
+  };
+
+  const toggleFavourite = async (e: React.MouseEvent, instructorId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    if (!user) {
+      toast.error('Please sign in to save favourites');
+      return;
+    }
+    
+    if (userRole !== 'learner') {
+      toast.error('Only learners can save favourites');
+      return;
+    }
+
+    const isFavourite = favourites.has(instructorId);
+    
+    try {
+      if (isFavourite) {
+        await supabase
+          .from('favourites')
+          .delete()
+          .eq('learner_id', user.id)
+          .eq('instructor_id', instructorId);
+        
+        setFavourites(prev => {
+          const next = new Set(prev);
+          next.delete(instructorId);
+          return next;
+        });
+        toast.success('Removed from favourites');
+      } else {
+        await supabase
+          .from('favourites')
+          .insert({ learner_id: user.id, instructor_id: instructorId });
+        
+        setFavourites(prev => new Set(prev).add(instructorId));
+        toast.success('Added to favourites');
+      }
+    } catch (error) {
+      console.error('Error toggling favourite:', error);
+      toast.error('Failed to update favourites');
     }
   };
 
@@ -374,9 +440,25 @@ export default function Instructors() {
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <h3 className="truncate font-heading font-semibold">
-                              {instructor.profile?.full_name || 'Instructor'}
-                            </h3>
+                            <div className="flex items-start justify-between gap-2">
+                              <h3 className="truncate font-heading font-semibold">
+                                {instructor.profile?.full_name || 'Instructor'}
+                              </h3>
+                              {user && userRole === 'learner' && (
+                                <button
+                                  onClick={(e) => toggleFavourite(e, instructor.id)}
+                                  className="shrink-0 p-1 transition-colors hover:text-destructive"
+                                >
+                                  <Heart
+                                    className={`h-5 w-5 ${
+                                      favourites.has(instructor.id)
+                                        ? 'fill-destructive text-destructive'
+                                        : 'text-muted-foreground'
+                                    }`}
+                                  />
+                                </button>
+                              )}
+                            </div>
                             <div className="flex items-center gap-1 text-sm text-muted-foreground">
                               <Star className="h-4 w-4 fill-warning text-warning" />
                               <span>

@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { Calendar, Clock, Search, Star, MessageSquare, X, User, Upload, Camera, CalendarDays, RefreshCw, Repeat, Bell, Trash2 } from 'lucide-react';
+import { Calendar, Clock, Search, Star, MessageSquare, X, User, Upload, Camera, CalendarDays, RefreshCw, Repeat, Bell, Trash2, Heart, MapPin, Car } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -48,11 +48,30 @@ interface WaitingListEntry {
   instructor_name: string;
 }
 
+interface FavouriteInstructor {
+  id: string;
+  instructor_id: string;
+  instructor: {
+    id: string;
+    hourly_rate: number;
+    transmission_type: string;
+    areas_covered: string[];
+    years_experience: number | null;
+    profile: {
+      full_name: string;
+      avatar_url: string | null;
+    } | null;
+    average_rating: number | null;
+    review_count: number;
+  };
+}
+
 export default function LearnerDashboard() {
   const { user, userRole, loading } = useAuth();
   const navigate = useNavigate();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>([]);
+  const [favourites, setFavourites] = useState<FavouriteInstructor[]>([]);
   const [loadingData, setLoadingData] = useState(true);
 
   // Profile photo state
@@ -86,6 +105,7 @@ export default function LearnerDashboard() {
       fetchBookings();
       fetchProfile();
       fetchWaitingList();
+      fetchFavourites();
     }
   }, [user]);
 
@@ -272,6 +292,92 @@ export default function LearnerDashboard() {
       setWaitingList(formattedWaitingList);
     } catch (error) {
       console.error('Error fetching waiting list:', error);
+    }
+  };
+
+  const fetchFavourites = async () => {
+    if (!user) return;
+    try {
+      // Fetch favourites
+      const { data: favouritesData, error } = await supabase
+        .from('favourites')
+        .select('id, instructor_id')
+        .eq('learner_id', user.id);
+
+      if (error) throw error;
+
+      if (!favouritesData?.length) {
+        setFavourites([]);
+        return;
+      }
+
+      const instructorIds = favouritesData.map(f => f.instructor_id);
+      
+      // Fetch instructor profiles
+      const { data: instructorProfiles } = await supabase
+        .from('instructor_profiles')
+        .select('*')
+        .in('id', instructorIds);
+
+      // Fetch user profiles for names
+      const userIds = (instructorProfiles || []).map(i => i.user_id);
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('user_id, full_name, avatar_url')
+        .in('user_id', userIds);
+
+      const profilesMap = new Map(
+        (profiles || []).map(p => [p.user_id, p])
+      );
+
+      // Fetch reviews for ratings
+      const instructorsWithDetails = await Promise.all(
+        (instructorProfiles || []).map(async (instructor) => {
+          const { data: reviews } = await supabase
+            .from('reviews')
+            .select('rating')
+            .eq('instructor_id', instructor.id);
+
+          const reviewCount = reviews?.length || 0;
+          const averageRating = reviewCount > 0
+            ? reviews!.reduce((acc, r) => acc + r.rating, 0) / reviewCount
+            : null;
+
+          return {
+            ...instructor,
+            profile: profilesMap.get(instructor.user_id) || null,
+            average_rating: averageRating,
+            review_count: reviewCount,
+          };
+        })
+      );
+
+      const formattedFavourites = favouritesData.map(fav => ({
+        id: fav.id,
+        instructor_id: fav.instructor_id,
+        instructor: instructorsWithDetails.find(i => i.id === fav.instructor_id) as any,
+      })).filter(f => f.instructor);
+
+      setFavourites(formattedFavourites);
+    } catch (error) {
+      console.error('Error fetching favourites:', error);
+    }
+  };
+
+  const handleRemoveFavourite = async (favouriteId: string) => {
+    try {
+      const { error } = await supabase
+        .from('favourites')
+        .delete()
+        .eq('id', favouriteId);
+
+      if (error) throw error;
+
+      toast.success('Removed from favourites');
+      fetchFavourites();
+    } catch (error) {
+      console.error('Error removing favourite:', error);
+      toast.error('Failed to remove from favourites');
     }
   };
 
@@ -476,7 +582,7 @@ export default function LearnerDashboard() {
 
         {/* Bookings Tabs */}
         <Tabs defaultValue="calendar">
-          <TabsList>
+          <TabsList className="flex-wrap">
             <TabsTrigger value="calendar">
               <CalendarDays className="mr-2 h-4 w-4" />
               Calendar
@@ -490,6 +596,15 @@ export default function LearnerDashboard() {
               )}
             </TabsTrigger>
             <TabsTrigger value="past">Past Lessons</TabsTrigger>
+            <TabsTrigger value="favourites">
+              <Heart className="mr-2 h-4 w-4" />
+              Favourites
+              {favourites.length > 0 && (
+                <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
+                  {favourites.length}
+                </Badge>
+              )}
+            </TabsTrigger>
             <TabsTrigger value="waiting-list">
               <Bell className="mr-2 h-4 w-4" />
               Waiting List
@@ -701,6 +816,98 @@ export default function LearnerDashboard() {
                         </div>
                       </div>
                     </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="favourites" className="mt-6">
+            {favourites.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <Heart className="mx-auto mb-4 h-12 w-12 text-muted-foreground/30" />
+                  <p className="mb-2 text-muted-foreground">No favourite instructors yet</p>
+                  <p className="mb-4 text-sm text-muted-foreground">
+                    Save instructors you like to easily find them later
+                  </p>
+                  <Button asChild>
+                    <Link to="/instructors">Find Instructors</Link>
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {favourites.map((favourite) => (
+                  <Card key={favourite.id} className="relative">
+                    <button
+                      onClick={() => handleRemoveFavourite(favourite.id)}
+                      className="absolute right-3 top-3 z-10 p-1.5 rounded-full bg-background/80 hover:bg-destructive/10 transition-colors"
+                    >
+                      <Heart className="h-5 w-5 fill-destructive text-destructive" />
+                    </button>
+                    <Link to={`/instructor/${favourite.instructor_id}`}>
+                      <CardContent className="p-6">
+                        <div className="mb-4 flex items-start gap-4">
+                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                            {favourite.instructor.profile?.avatar_url ? (
+                              <img
+                                src={favourite.instructor.profile.avatar_url}
+                                alt={favourite.instructor.profile.full_name}
+                                className="h-full w-full rounded-full object-cover"
+                              />
+                            ) : (
+                              <span className="text-xl font-bold">
+                                {favourite.instructor.profile?.full_name?.charAt(0) || 'I'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h3 className="truncate font-heading font-semibold">
+                              {favourite.instructor.profile?.full_name || 'Instructor'}
+                            </h3>
+                            <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                              <Star className="h-4 w-4 fill-warning text-warning" />
+                              <span>
+                                {favourite.instructor.average_rating
+                                  ? favourite.instructor.average_rating.toFixed(1)
+                                  : 'New'}
+                              </span>
+                              <span>({favourite.instructor.review_count} reviews)</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mb-4 flex flex-wrap gap-2">
+                          <Badge variant="secondary" className="capitalize">
+                            <Car className="mr-1 h-3 w-3" />
+                            {favourite.instructor.transmission_type}
+                          </Badge>
+                          {favourite.instructor.years_experience && favourite.instructor.years_experience > 0 && (
+                            <Badge variant="outline">
+                              {favourite.instructor.years_experience} yrs exp
+                            </Badge>
+                          )}
+                        </div>
+
+                        {favourite.instructor.areas_covered.length > 0 && (
+                          <div className="mb-4 flex items-start gap-1 text-sm text-muted-foreground">
+                            <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
+                            <span className="line-clamp-1">
+                              {favourite.instructor.areas_covered.slice(0, 3).join(', ')}
+                              {favourite.instructor.areas_covered.length > 3 && '...'}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between border-t border-border pt-4">
+                          <div className="font-heading text-lg font-bold text-primary">
+                            £{Number(favourite.instructor.hourly_rate).toFixed(0)}/hr
+                          </div>
+                          <Button size="sm">View Profile</Button>
+                        </div>
+                      </CardContent>
+                    </Link>
                   </Card>
                 ))}
               </div>

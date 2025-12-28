@@ -16,7 +16,7 @@ export function usePackageCheckout() {
   const createPackageCheckout = async (params: PackageCheckoutParams): Promise<string | null> => {
     setLoading(true);
     try {
-      // Refresh and then get the updated session to ensure token is current
+      // Refresh and get the updated session
       await supabase.auth.refreshSession();
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
       
@@ -25,8 +25,12 @@ export function usePackageCheckout() {
         return null;
       }
 
+      // Explicitly pass the access token in headers
       const { data, error } = await supabase.functions.invoke('create-package-checkout', {
         body: params,
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
       });
 
       if (error) throw error;

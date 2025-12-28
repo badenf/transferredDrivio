@@ -44,15 +44,24 @@ export default function Instructors() {
 
   const fetchInstructors = async () => {
     try {
+      // Fetch instructor profiles
       const { data: instructorData, error } = await supabase
         .from('instructor_profiles')
-        .select(`
-          *,
-          profile:profiles!instructor_profiles_user_id_fkey(full_name, avatar_url)
-        `)
+        .select('*')
         .eq('is_available', true);
 
       if (error) throw error;
+
+      // Fetch all profiles for the instructors
+      const userIds = (instructorData || []).map(i => i.user_id);
+      const { data: profilesData } = await supabase
+        .from('profiles')
+        .select('user_id, full_name, avatar_url')
+        .in('user_id', userIds);
+
+      const profilesMap = new Map(
+        (profilesData || []).map(p => [p.user_id, p])
+      );
 
       // Fetch reviews for each instructor
       const instructorsWithReviews = await Promise.all(
@@ -69,7 +78,7 @@ export default function Instructors() {
 
           return {
             ...instructor,
-            profile: Array.isArray(instructor.profile) ? instructor.profile[0] : instructor.profile,
+            profile: profilesMap.get(instructor.user_id) || null,
             average_rating: averageRating,
             review_count: reviewCount,
           };

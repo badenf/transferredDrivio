@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft, Repeat } from 'lucide-react';
+import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft, Repeat, Bell } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -92,6 +92,12 @@ export default function InstructorProfile() {
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurrenceType, setRecurrenceType] = useState<'weekly' | 'biweekly'>('weekly');
   const [recurrenceWeeks, setRecurrenceWeeks] = useState(4);
+
+  // Waiting list state
+  const [waitingListDialogOpen, setWaitingListDialogOpen] = useState(false);
+  const [waitingListSlot, setWaitingListSlot] = useState<{ date: Date; time: string } | null>(null);
+  const [waitingListMessage, setWaitingListMessage] = useState('');
+  const [isJoiningWaitingList, setIsJoiningWaitingList] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -196,14 +202,14 @@ export default function InstructorProfile() {
     );
   };
 
-  const getAvailableSlotsForDate = (date: Date): TimeSlot[] => {
+  const getAllSlotsForDate = (date: Date): (TimeSlot & { booked: boolean })[] => {
     const dayOfWeek = date.getDay();
     const daySlots = availability.filter((s) => s.day_of_week === dayOfWeek);
 
     if (daySlots.length === 0) return [];
 
-    // Generate hourly slots from availability
-    const slots: TimeSlot[] = [];
+    // Generate hourly slots from availability (including booked ones)
+    const slots: (TimeSlot & { booked: boolean })[] = [];
     daySlots.forEach((slot) => {
       const startHour = parseInt(slot.start_time.split(':')[0]);
       const endHour = parseInt(slot.end_time.split(':')[0]);
@@ -212,17 +218,20 @@ export default function InstructorProfile() {
         const slotStart = `${hour.toString().padStart(2, '0')}:00`;
         const isBooked = isSlotBooked(date, slotStart);
         
-        if (!isBooked) {
-          slots.push({
-            start: slotStart,
-            end: `${(hour + 1).toString().padStart(2, '0')}:00`,
-            available: true,
-          });
-        }
+        slots.push({
+          start: slotStart,
+          end: `${(hour + 1).toString().padStart(2, '0')}:00`,
+          available: !isBooked,
+          booked: isBooked,
+        });
       }
     });
 
     return slots;
+  };
+
+  const getAvailableSlotsForDate = (date: Date): TimeSlot[] => {
+    return getAllSlotsForDate(date).filter(s => !s.booked);
   };
 
   const isDateBlocked = (date: Date) => {
@@ -340,6 +349,39 @@ export default function InstructorProfile() {
       toast.error('Failed to create booking. Please try again.');
     } finally {
       setIsBooking(false);
+    }
+  };
+
+  const handleJoinWaitingList = async () => {
+    if (!user || !waitingListSlot || !instructor) return;
+
+    if (userRole !== 'learner') {
+      toast.error('Only learners can join the waiting list');
+      return;
+    }
+
+    setIsJoiningWaitingList(true);
+
+    try {
+      const { error } = await supabase.from('waiting_list').insert({
+        instructor_id: instructor.id,
+        learner_id: user.id,
+        preferred_date: format(waitingListSlot.date, 'yyyy-MM-dd'),
+        preferred_time: waitingListSlot.time,
+        message: waitingListMessage || null,
+      });
+
+      if (error) throw error;
+
+      toast.success("You've been added to the waiting list! We'll notify you if a slot opens up.");
+      setWaitingListDialogOpen(false);
+      setWaitingListSlot(null);
+      setWaitingListMessage('');
+    } catch (error) {
+      console.error('Error joining waiting list:', error);
+      toast.error('Failed to join waiting list');
+    } finally {
+      setIsJoiningWaitingList(false);
     }
   };
 
@@ -563,7 +605,7 @@ export default function InstructorProfile() {
                       date < new Date() ||
                       date > addDays(new Date(), 60) ||
                       isDateBlocked(date) ||
-                      getAvailableSlotsForDate(date).length === 0
+                      getAllSlotsForDate(date).length === 0
                     }
                     className="rounded-md border pointer-events-auto"
                   />
@@ -571,23 +613,48 @@ export default function InstructorProfile() {
 
                 {selectedDate && (
                   <div>
-                    <h4 className="mb-2 font-medium">Available Times</h4>
+                    <h4 className="mb-2 font-medium">Time Slots</h4>
                     <div className="grid grid-cols-2 gap-2">
-                      {getAvailableSlotsForDate(selectedDate).map((slot, index) => (
-                        <Button
-                          key={index}
-                          variant={selectedSlot === slot ? 'default' : 'outline'}
-                          size="sm"
-                          onClick={() => setSelectedSlot(slot)}
-                          className="w-full"
-                        >
-                          {slot.start}
-                        </Button>
+                      {getAllSlotsForDate(selectedDate).map((slot, index) => (
+                        <div key={index} className="relative">
+                          {slot.booked ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="w-full opacity-60"
+                              onClick={() => {
+                                if (user) {
+                                  setWaitingListSlot({ date: selectedDate, time: slot.start });
+                                  setWaitingListDialogOpen(true);
+                                }
+                              }}
+                              disabled={!user}
+                            >
+                              <span className="line-through">{slot.start}</span>
+                              <Bell className="ml-1 h-3 w-3" />
+                            </Button>
+                          ) : (
+                            <Button
+                              variant={selectedSlot?.start === slot.start ? 'default' : 'outline'}
+                              size="sm"
+                              onClick={() => setSelectedSlot(slot)}
+                              className="w-full"
+                            >
+                              {slot.start}
+                            </Button>
+                          )}
+                        </div>
                       ))}
                     </div>
-                    {getAvailableSlotsForDate(selectedDate).length === 0 && (
+                    {getAllSlotsForDate(selectedDate).length === 0 && (
                       <p className="text-sm text-muted-foreground">
-                        No available slots for this date
+                        No slots available for this date
+                      </p>
+                    )}
+                    {getAllSlotsForDate(selectedDate).some(s => s.booked) && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        <Bell className="mr-1 inline h-3 w-3" />
+                        Click booked slots to join waiting list
                       </p>
                     )}
                   </div>
@@ -762,6 +829,64 @@ export default function InstructorProfile() {
                     Message Instructor
                   </Link>
                 </Button>
+
+                {/* Waiting List Dialog */}
+                <Dialog open={waitingListDialogOpen} onOpenChange={setWaitingListDialogOpen}>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Join Waiting List</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                      <p className="text-sm text-muted-foreground">
+                        This slot is currently booked. We'll notify you if it becomes available.
+                      </p>
+                      
+                      <div className="rounded-lg bg-muted p-4">
+                        <div className="grid grid-cols-2 gap-4 text-sm">
+                          <div>
+                            <p className="text-muted-foreground">Date</p>
+                            <p className="font-medium">
+                              {waitingListSlot?.date && format(waitingListSlot.date, 'EEEE, MMM d, yyyy')}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-muted-foreground">Time</p>
+                            <p className="font-medium">{waitingListSlot?.time}</p>
+                          </div>
+                          <div>
+                            <p className="text-muted-foreground">Instructor</p>
+                            <p className="font-medium">{instructor.profile?.full_name}</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="mb-2 block text-sm font-medium">
+                          Message (optional)
+                        </label>
+                        <Textarea
+                          value={waitingListMessage}
+                          onChange={(e) => setWaitingListMessage(e.target.value)}
+                          placeholder="Let the instructor know about your availability preferences..."
+                          rows={3}
+                        />
+                      </div>
+
+                      <Button
+                        className="w-full"
+                        onClick={handleJoinWaitingList}
+                        disabled={isJoiningWaitingList}
+                      >
+                        <Bell className="mr-2 h-4 w-4" />
+                        {isJoiningWaitingList ? 'Joining...' : 'Join Waiting List'}
+                      </Button>
+
+                      <p className="text-center text-xs text-muted-foreground">
+                        You'll be notified when this slot becomes available.
+                      </p>
+                    </div>
+                  </DialogContent>
+                </Dialog>
               </CardContent>
             </Card>
           </div>

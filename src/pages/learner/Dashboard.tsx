@@ -73,6 +73,7 @@ export default function LearnerDashboard() {
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>([]);
   const [favourites, setFavourites] = useState<FavouriteInstructor[]>([]);
   const [loadingData, setLoadingData] = useState(true);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   // Profile photo state
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -106,8 +107,23 @@ export default function LearnerDashboard() {
       fetchProfile();
       fetchWaitingList();
       fetchFavourites();
+      fetchUnreadMessages();
     }
   }, [user]);
+
+  const fetchUnreadMessages = async () => {
+    try {
+      const { count } = await supabase
+        .from('messages')
+        .select('*', { count: 'exact', head: true })
+        .eq('receiver_id', user!.id)
+        .eq('is_read', false);
+      
+      setUnreadCount(count || 0);
+    } catch (error) {
+      console.error('Error fetching unread messages:', error);
+    }
+  };
 
   // Real-time subscription for bookings
   useEffect(() => {
@@ -623,6 +639,15 @@ export default function LearnerDashboard() {
               {waitingList.length > 0 && (
                 <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
                   {waitingList.length}
+                </Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="messages" onClick={() => navigate('/messages')}>
+              <MessageSquare className="mr-2 h-4 w-4" />
+              Messages
+              {unreadCount > 0 && (
+                <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
+                  {unreadCount}
                 </Badge>
               )}
             </TabsTrigger>

@@ -632,6 +632,11 @@ export default function InstructorProfile() {
                       </CardContent>
                     </Card>
                   )}
+
+                  {/* Lesson Packages */}
+                  {user && userRole === 'learner' && (
+                    <LessonPackages hourlyRate={instructor.hourly_rate} instructorId={instructor.id} />
+                  )}
                 </div>
               </TabsContent>
 
@@ -1024,12 +1029,6 @@ export default function InstructorProfile() {
               </CardContent>
             </Card>
 
-            {/* Lesson Packages */}
-            {user && userRole === 'learner' && (
-              <div className="mt-6">
-                <LessonPackages hourlyRate={instructor.hourly_rate} instructorId={instructor.id} />
-              </div>
-            )}
           </div>
         </div>
       </div>

@@ -5,11 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X } from 'lucide-react';
+import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
+import { LessonCalendar } from '@/components/instructor/LessonCalendar';
 
 interface Booking {
   id: string;
@@ -256,8 +257,12 @@ export default function InstructorDashboard() {
         </div>
 
         {/* Bookings Tabs */}
-        <Tabs defaultValue="pending">
+        <Tabs defaultValue="calendar">
           <TabsList>
+            <TabsTrigger value="calendar">
+              <CalendarDays className="mr-2 h-4 w-4" />
+              Calendar
+            </TabsTrigger>
             <TabsTrigger value="pending" className="relative">
               Pending
               {pendingBookings.length > 0 && (
@@ -269,6 +274,10 @@ export default function InstructorDashboard() {
             <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
             <TabsTrigger value="past">Past</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="calendar" className="mt-6">
+            <LessonCalendar bookings={bookings} />
+          </TabsContent>
 
           <TabsContent value="pending" className="mt-6">
             {pendingBookings.length === 0 ? (

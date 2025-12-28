@@ -5,25 +5,45 @@ import { Badge } from '@/components/ui/badge';
 import { Clock, User } from 'lucide-react';
 import { format, isSameDay } from 'date-fns';
 
-interface Booking {
+interface BaseBooking {
   id: string;
   booking_date: string;
   start_time: string;
   end_time: string;
   status: string;
   total_price: number;
-  learner_message: string | null;
+  learner_message?: string | null;
+}
+
+interface InstructorBooking extends BaseBooking {
   learner: {
     full_name: string;
     email: string;
   } | null;
 }
 
-interface LessonCalendarProps {
-  bookings: Booking[];
+interface LearnerBooking extends BaseBooking {
+  instructor: {
+    id: string;
+    user_id: string;
+    profile: {
+      full_name: string;
+    } | null;
+  } | null;
 }
 
-export function LessonCalendar({ bookings }: LessonCalendarProps) {
+type Booking = InstructorBooking | LearnerBooking;
+
+interface LessonCalendarProps {
+  bookings: Booking[];
+  viewType: 'instructor' | 'learner';
+}
+
+function isInstructorBooking(booking: Booking): booking is InstructorBooking {
+  return 'learner' in booking;
+}
+
+export function LessonCalendar({ bookings, viewType }: LessonCalendarProps) {
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
 
   // Get dates that have bookings
@@ -48,6 +68,15 @@ export function LessonCalendar({ bookings }: LessonCalendarProps) {
       default:
         return 'bg-muted text-muted-foreground';
     }
+  };
+
+  const getPersonName = (booking: Booking) => {
+    if (viewType === 'instructor' && isInstructorBooking(booking)) {
+      return booking.learner?.full_name || 'Learner';
+    } else if (!isInstructorBooking(booking)) {
+      return booking.instructor?.profile?.full_name || 'Instructor';
+    }
+    return 'Unknown';
   };
 
   return (
@@ -113,7 +142,7 @@ export function LessonCalendar({ bookings }: LessonCalendarProps) {
                     </div>
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <User className="h-4 w-4" />
-                      <span>{lesson.learner?.full_name || 'Learner'}</span>
+                      <span>{getPersonName(lesson)}</span>
                     </div>
                     {lesson.learner_message && (
                       <p className="mt-2 text-sm italic text-muted-foreground">

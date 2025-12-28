@@ -259,7 +259,13 @@ export default function InstructorDashboard() {
             <h1 className="text-3xl font-bold">Instructor Dashboard</h1>
             <p className="text-muted-foreground">Manage your lessons and availability</p>
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
+            <Button variant="outline" asChild>
+              <Link to="/instructor/availability">
+                <Calendar className="mr-2 h-4 w-4" />
+                Set Availability
+              </Link>
+            </Button>
             <Button variant="outline" asChild>
               <Link to="/messages">
                 <MessageSquare className="mr-2 h-4 w-4" />

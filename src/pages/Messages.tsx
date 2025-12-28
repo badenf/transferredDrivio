@@ -274,6 +274,17 @@ export default function Messages() {
     setNewMessage('');
     setIsSending(true);
 
+    // Optimistically add the message to the UI immediately
+    const optimisticMessage: Message = {
+      id: crypto.randomUUID(),
+      sender_id: user!.id,
+      receiver_id: selectedConversation.other_user_id,
+      content: messageContent,
+      is_read: false,
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimisticMessage]);
+
     try {
       const { error } = await supabase.from('messages').insert({
         sender_id: user!.id,
@@ -282,9 +293,14 @@ export default function Messages() {
       });
 
       if (error) throw error;
+      
+      // Refresh conversations to update last message
+      fetchConversations();
     } catch (error) {
       console.error('Error sending message:', error);
       toast.error('Failed to send message');
+      // Remove the optimistic message on error
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticMessage.id));
       setNewMessage(messageContent);
     } finally {
       setIsSending(false);

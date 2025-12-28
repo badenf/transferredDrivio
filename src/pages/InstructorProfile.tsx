@@ -595,21 +595,39 @@ export default function InstructorProfile() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div>
-                  <h4 className="mb-2 font-medium">Select a Date</h4>
-                  <Calendar
-                    mode="single"
-                    selected={selectedDate}
-                    onSelect={setSelectedDate}
-                    disabled={(date) =>
-                      date < new Date() ||
-                      date > addDays(new Date(), 60) ||
-                      isDateBlocked(date) ||
-                      getAllSlotsForDate(date).length === 0
-                    }
-                    className="rounded-md border pointer-events-auto"
-                  />
-                </div>
+                {availability.length === 0 ? (
+                  <div className="rounded-lg border border-dashed p-6 text-center">
+                    <CalendarIcon className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
+                    <h4 className="mb-1 font-medium">No Availability Set</h4>
+                    <p className="text-sm text-muted-foreground">
+                      This instructor hasn't set up their availability yet. Please check back later or contact them directly.
+                    </p>
+                    {instructor.profile?.phone && (
+                      <Button variant="outline" className="mt-4" asChild>
+                        <a href={`tel:${instructor.profile.phone}`}>
+                          <MessageSquare className="mr-2 h-4 w-4" />
+                          Contact Instructor
+                        </a>
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <h4 className="mb-2 font-medium">Select a Date</h4>
+                      <Calendar
+                        mode="single"
+                        selected={selectedDate}
+                        onSelect={setSelectedDate}
+                        disabled={(date) =>
+                          date < new Date() ||
+                          date > addDays(new Date(), 60) ||
+                          isDateBlocked(date) ||
+                          getAllSlotsForDate(date).length === 0
+                        }
+                        className="rounded-md border pointer-events-auto"
+                      />
+                    </div>
 
                 {selectedDate && (
                   <div>
@@ -887,6 +905,8 @@ export default function InstructorProfile() {
                     </div>
                   </DialogContent>
                 </Dialog>
+                  </>
+                )}
               </CardContent>
             </Card>
           </div>

@@ -1,10 +1,24 @@
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Search, Calendar, CreditCard, Star, Shield, Clock, Car, Users, CheckCircle } from 'lucide-react';
+import { Search, Calendar, CreditCard, Star, Shield, Clock, Car, Users } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
 
 export default function Index() {
+  const { user, userRole, loading } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!loading && user) {
+      if (userRole === 'instructor') {
+        navigate('/instructor/dashboard');
+      } else if (userRole === 'learner') {
+        navigate('/learner/dashboard');
+      }
+    }
+  }, [user, userRole, loading, navigate]);
   const features = [
     {
       icon: Search,

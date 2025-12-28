@@ -8,8 +8,8 @@ export function useStripeConnect() {
   const createConnectAccount = async (): Promise<string | null> => {
     setLoading(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
+      const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
+      if (refreshError || !refreshData.session) {
         toast.error('Please sign in to continue');
         return null;
       }
@@ -30,8 +30,8 @@ export function useStripeConnect() {
   const getConnectDashboardLink = async (): Promise<string | null> => {
     setLoading(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
+      const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
+      if (refreshError || !refreshData.session) {
         toast.error('Please sign in to continue');
         return null;
       }

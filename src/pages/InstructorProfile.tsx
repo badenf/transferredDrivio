@@ -89,7 +89,7 @@ export default function InstructorProfile() {
   const [isBooking, setIsBooking] = useState(false);
 
   // Recurring booking state
-  const [isRecurring, setIsRecurring] = useState(false);
+  const [isRecurring, setIsRecurring] = useState(true);
   const [recurrenceType, setRecurrenceType] = useState<'weekly' | 'biweekly'>('weekly');
   const [recurrenceWeeks, setRecurrenceWeeks] = useState(4);
 

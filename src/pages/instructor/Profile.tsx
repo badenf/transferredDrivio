@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
-import { ChevronLeft, Plus, X, Save, Upload, User } from 'lucide-react';
+import { ChevronLeft, Plus, X, Save, Upload, User, Eye } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -52,6 +52,7 @@ export default function InstructorProfileEdit() {
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [instructorProfileId, setInstructorProfileId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -77,6 +78,7 @@ export default function InstructorProfileEdit() {
       if (error) throw error;
 
       if (data) {
+        setInstructorProfileId(data.id);
         setProfile({
           bio: data.bio || '',
           hourly_rate: Number(data.hourly_rate),
@@ -271,11 +273,22 @@ export default function InstructorProfileEdit() {
           Back to Dashboard
         </Button>
 
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold">Edit Your Profile</h1>
-          <p className="text-muted-foreground">
-            Keep your profile up to date to attract more learners
-          </p>
+        <div className="mb-8 flex items-start justify-between">
+          <div>
+            <h1 className="text-3xl font-bold">Edit Your Profile</h1>
+            <p className="text-muted-foreground">
+              Keep your profile up to date to attract more learners
+            </p>
+          </div>
+          {instructorProfileId && (
+            <Button
+              variant="outline"
+              onClick={() => window.open(`/instructor/${instructorProfileId}`, '_blank')}
+            >
+              <Eye className="mr-2 h-4 w-4" />
+              Preview Listing
+            </Button>
+          )}
         </div>
 
         <div className="space-y-6">

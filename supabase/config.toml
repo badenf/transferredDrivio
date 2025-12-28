@@ -1,25 +1,25 @@
 project_id = "mvnavblmavnbsvpjwrrc"
 
 [functions.create-connect-account]
-verify_jwt = true
+verify_jwt = false
 
 [functions.create-payment-intent]
-verify_jwt = true
+verify_jwt = false
 
 [functions.create-checkout]
-verify_jwt = true
+verify_jwt = false
 
 [functions.create-package-checkout]
-verify_jwt = true
+verify_jwt = false
 
 [functions.process-lesson-completion]
 verify_jwt = false
 
 [functions.handle-cancellation]
-verify_jwt = true
+verify_jwt = false
 
 [functions.stripe-webhook]
 verify_jwt = false
 
 [functions.get-connect-dashboard-link]
-verify_jwt = true
+verify_jwt = false

@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { CreditCard, ExternalLink, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
+import { CreditCard, ExternalLink, CheckCircle, AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import { useStripeConnect } from '@/hooks/useStripeConnect';
 
 interface StripeConnectCardProps {
@@ -12,12 +13,32 @@ interface StripeConnectCardProps {
 }
 
 export function StripeConnectCard({
-  isOnboarded,
+  isOnboarded: initialIsOnboarded,
   completedLessons,
   freeThreshold,
   onRefresh,
 }: StripeConnectCardProps) {
-  const { loading, createConnectAccount, getConnectDashboardLink } = useStripeConnect();
+  const { loading, checkConnectStatus, createConnectAccount, getConnectDashboardLink } = useStripeConnect();
+  const [isOnboarded, setIsOnboarded] = useState(initialIsOnboarded);
+  const [checking, setChecking] = useState(false);
+
+  // Check status on mount and when returning from Stripe
+  useEffect(() => {
+    const checkStatus = async () => {
+      setChecking(true);
+      const status = await checkConnectStatus();
+      if (status) {
+        setIsOnboarded(status.isOnboarded);
+        if (status.isOnboarded && !initialIsOnboarded && onRefresh) {
+          // Status changed, refresh the parent component
+          onRefresh();
+        }
+      }
+      setChecking(false);
+    };
+
+    checkStatus();
+  }, [initialIsOnboarded]);
 
   const lessonsRemaining = Math.max(0, freeThreshold - completedLessons);
   const inFreePeriod = lessonsRemaining > 0;
@@ -36,16 +57,44 @@ export function StripeConnectCard({
     }
   };
 
+  const handleRefreshStatus = async () => {
+    setChecking(true);
+    const status = await checkConnectStatus();
+    if (status) {
+      setIsOnboarded(status.isOnboarded);
+      if (status.isOnboarded && onRefresh) {
+        onRefresh();
+      }
+    }
+    setChecking(false);
+  };
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <CreditCard className="h-5 w-5" />
-          Payment Setup
+        <CardTitle className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CreditCard className="h-5 w-5" />
+            Payment Setup
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleRefreshStatus}
+            disabled={checking}
+            title="Refresh status"
+          >
+            <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} />
+          </Button>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        {isOnboarded ? (
+        {checking && !isOnboarded ? (
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <Loader2 className="h-5 w-5 animate-spin" />
+            <span>Checking payment status...</span>
+          </div>
+        ) : isOnboarded ? (
           <>
             <div className="flex items-center gap-2 text-success">
               <CheckCircle className="h-5 w-5" />

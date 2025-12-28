@@ -23,3 +23,6 @@ verify_jwt = false
 
 [functions.get-connect-dashboard-link]
 verify_jwt = false
+
+[functions.check-connect-status]
+verify_jwt = false

@@ -87,6 +87,32 @@ export default function InstructorDashboard() {
     }
   }, [user]);
 
+  // Real-time subscription for bookings
+  useEffect(() => {
+    if (!instructorProfileId) return;
+
+    const channel = supabase
+      .channel('instructor-bookings')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'bookings',
+          filter: `instructor_id=eq.${instructorProfileId}`,
+        },
+        (payload) => {
+          console.log('Booking update received:', payload);
+          fetchDashboardData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [instructorProfileId]);
+
   const fetchDashboardData = async () => {
     try {
       // Get instructor profile

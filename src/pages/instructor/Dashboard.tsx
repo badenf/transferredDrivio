@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays, RefreshCw } from 'lucide-react';
+import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays, RefreshCw, Repeat } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -22,6 +22,8 @@ interface Booking {
   total_price: number;
   learner_message: string | null;
   instructor_id: string;
+  recurring_group_id: string | null;
+  recurrence_type: string | null;
   learner: {
     full_name: string;
     email: string;
@@ -167,6 +169,12 @@ export default function InstructorDashboard() {
   const upcomingBookings = bookings.filter(b => b.status === 'approved');
   const pastBookings = bookings.filter(b => ['completed', 'declined', 'cancelled'].includes(b.status));
 
+  // Count bookings in each recurring group
+  const getRecurringCount = (groupId: string | null): number => {
+    if (!groupId) return 0;
+    return bookings.filter(b => b.recurring_group_id === groupId).length;
+  };
+
   if (loading || loadingData) {
     return (
       <Layout showFooter={false}>
@@ -299,11 +307,17 @@ export default function InstructorDashboard() {
                     <CardContent className="p-6">
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex-1">
-                          <div className="mb-2 flex items-center gap-2">
+                          <div className="mb-2 flex flex-wrap items-center gap-2">
                             <h3 className="font-semibold">
                               {booking.learner?.full_name || 'Learner'}
                             </h3>
                             <Badge variant="outline">Pending</Badge>
+                            {booking.recurring_group_id && (
+                              <Badge variant="secondary" className="gap-1">
+                                <Repeat className="h-3 w-3" />
+                                {getRecurringCount(booking.recurring_group_id)}x {booking.recurrence_type}
+                              </Badge>
+                            )}
                           </div>
                           <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
                             <span className="flex items-center gap-1">
@@ -360,11 +374,17 @@ export default function InstructorDashboard() {
                     <CardContent className="p-6">
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex-1">
-                          <div className="mb-2 flex items-center gap-2">
+                          <div className="mb-2 flex flex-wrap items-center gap-2">
                             <h3 className="font-semibold">
                               {booking.learner?.full_name || 'Learner'}
                             </h3>
                             <Badge className="bg-success">Confirmed</Badge>
+                            {booking.recurring_group_id && (
+                              <Badge variant="secondary" className="gap-1">
+                                <Repeat className="h-3 w-3" />
+                                {getRecurringCount(booking.recurring_group_id)}x {booking.recurrence_type}
+                              </Badge>
+                            )}
                           </div>
                           <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
                             <span className="flex items-center gap-1">

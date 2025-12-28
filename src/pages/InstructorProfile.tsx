@@ -97,20 +97,22 @@ export default function InstructorProfile() {
       // Fetch instructor profile
       const { data: instructorData, error: instructorError } = await supabase
         .from('instructor_profiles')
-        .select(`
-          *,
-          profile:profiles!instructor_profiles_user_id_fkey(full_name, avatar_url, phone)
-        `)
+        .select('*')
         .eq('id', id)
         .single();
 
       if (instructorError) throw instructorError;
 
+      // Fetch the user's profile separately
+      const { data: profileData } = await supabase
+        .from('profiles')
+        .select('full_name, avatar_url, phone')
+        .eq('user_id', instructorData.user_id)
+        .maybeSingle();
+
       const formattedInstructor = {
         ...instructorData,
-        profile: Array.isArray(instructorData.profile) 
-          ? instructorData.profile[0] 
-          : instructorData.profile,
+        profile: profileData,
       };
 
       setInstructor(formattedInstructor);
@@ -118,16 +120,24 @@ export default function InstructorProfile() {
       // Fetch reviews
       const { data: reviewsData } = await supabase
         .from('reviews')
-        .select(`
-          *,
-          learner:profiles!reviews_learner_id_fkey(full_name)
-        `)
+        .select('*')
         .eq('instructor_id', id)
         .order('created_at', { ascending: false });
 
+      // Fetch learner profiles for reviews
+      const learnerIds = (reviewsData || []).map(r => r.learner_id);
+      const { data: learnerProfiles } = await supabase
+        .from('profiles')
+        .select('user_id, full_name')
+        .in('user_id', learnerIds);
+
+      const learnerMap = new Map(
+        (learnerProfiles || []).map(p => [p.user_id, p])
+      );
+
       const formattedReviews = (reviewsData || []).map(review => ({
         ...review,
-        learner: Array.isArray(review.learner) ? review.learner[0] : review.learner,
+        learner: learnerMap.get(review.learner_id) || null,
       }));
 
       setReviews(formattedReviews);

@@ -11,6 +11,7 @@ import InstructorProfile from "./pages/InstructorProfile";
 import InstructorDashboard from "./pages/instructor/Dashboard";
 import InstructorProfileEdit from "./pages/instructor/Profile";
 import InstructorAvailability from "./pages/instructor/Availability";
+import InstructorResources from "./pages/InstructorResources";
 import LearnerDashboard from "./pages/learner/Dashboard";
 import Messages from "./pages/Messages";
 import NotFound from "./pages/NotFound";
@@ -32,6 +33,7 @@ const App = () => (
             <Route path="/instructor/dashboard" element={<InstructorDashboard />} />
             <Route path="/instructor/profile" element={<InstructorProfileEdit />} />
             <Route path="/instructor/availability" element={<InstructorAvailability />} />
+            <Route path="/instructor-resources" element={<InstructorResources />} />
             <Route path="/learner/dashboard" element={<LearnerDashboard />} />
             <Route path="/messages" element={<Messages />} />
             <Route path="*" element={<NotFound />} />

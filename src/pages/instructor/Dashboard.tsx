@@ -67,6 +67,7 @@ export default function InstructorDashboard() {
   const [instructorProfileId, setInstructorProfileId] = useState<string | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   // Reschedule state
   const [rescheduleDialogOpen, setRescheduleDialogOpen] = useState(false);
@@ -85,8 +86,23 @@ export default function InstructorDashboard() {
   useEffect(() => {
     if (user) {
       fetchDashboardData();
+      fetchUnreadMessages();
     }
   }, [user]);
+
+  const fetchUnreadMessages = async () => {
+    try {
+      const { count } = await supabase
+        .from('messages')
+        .select('*', { count: 'exact', head: true })
+        .eq('receiver_id', user!.id)
+        .eq('is_read', false);
+      
+      setUnreadCount(count || 0);
+    } catch (error) {
+      console.error('Error fetching unread messages:', error);
+    }
+  };
 
   // Real-time subscription for bookings
   useEffect(() => {
@@ -379,7 +395,7 @@ export default function InstructorDashboard() {
 
         {/* Bookings Tabs */}
         <Tabs defaultValue="calendar">
-          <TabsList>
+          <TabsList className="flex-wrap">
             <TabsTrigger value="calendar">
               <CalendarDays className="mr-2 h-4 w-4" />
               Calendar
@@ -399,6 +415,15 @@ export default function InstructorDashboard() {
               {waitingList.length > 0 && (
                 <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs" variant="secondary">
                   {waitingList.length}
+                </Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="messages" className="relative" onClick={() => navigate('/messages')}>
+              <MessageSquare className="mr-2 h-4 w-4" />
+              Messages
+              {unreadCount > 0 && (
+                <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
+                  {unreadCount}
                 </Badge>
               )}
             </TabsTrigger>

@@ -1,0 +1,433 @@
+import { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Layout } from '@/components/layout/Layout';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Badge } from '@/components/ui/badge';
+import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
+import { toast } from 'sonner';
+import { format } from 'date-fns';
+
+interface Booking {
+  id: string;
+  booking_date: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  total_price: number;
+  learner_message: string | null;
+  learner: {
+    full_name: string;
+    email: string;
+  } | null;
+}
+
+interface DashboardStats {
+  totalBookings: number;
+  pendingBookings: number;
+  completedLessons: number;
+  averageRating: number | null;
+  totalEarnings: number;
+}
+
+export default function InstructorDashboard() {
+  const { user, userRole, loading } = useAuth();
+  const navigate = useNavigate();
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [stats, setStats] = useState<DashboardStats>({
+    totalBookings: 0,
+    pendingBookings: 0,
+    completedLessons: 0,
+    averageRating: null,
+    totalEarnings: 0,
+  });
+  const [instructorProfileId, setInstructorProfileId] = useState<string | null>(null);
+  const [loadingData, setLoadingData] = useState(true);
+
+  useEffect(() => {
+    if (!loading && (!user || userRole !== 'instructor')) {
+      navigate('/auth');
+    }
+  }, [user, userRole, loading, navigate]);
+
+  useEffect(() => {
+    if (user) {
+      fetchDashboardData();
+    }
+  }, [user]);
+
+  const fetchDashboardData = async () => {
+    try {
+      // Get instructor profile
+      const { data: profile, error: profileError } = await supabase
+        .from('instructor_profiles')
+        .select('id')
+        .eq('user_id', user!.id)
+        .single();
+
+      if (profileError) throw profileError;
+      setInstructorProfileId(profile.id);
+
+      // Fetch bookings with learner info
+      const { data: bookingsData, error: bookingsError } = await supabase
+        .from('bookings')
+        .select(`
+          *,
+          learner:profiles!bookings_learner_id_fkey(full_name, email)
+        `)
+        .eq('instructor_id', profile.id)
+        .order('booking_date', { ascending: true });
+
+      if (bookingsError) throw bookingsError;
+
+      const formattedBookings = (bookingsData || []).map(booking => ({
+        ...booking,
+        learner: Array.isArray(booking.learner) ? booking.learner[0] : booking.learner,
+      }));
+
+      setBookings(formattedBookings);
+
+      // Calculate stats
+      const pendingCount = formattedBookings.filter(b => b.status === 'pending').length;
+      const completedCount = formattedBookings.filter(b => b.status === 'completed').length;
+      const totalEarnings = formattedBookings
+        .filter(b => b.status === 'completed')
+        .reduce((acc, b) => acc + Number(b.total_price), 0);
+
+      // Fetch reviews for average rating
+      const { data: reviews } = await supabase
+        .from('reviews')
+        .select('rating')
+        .eq('instructor_id', profile.id);
+
+      const avgRating = reviews && reviews.length > 0
+        ? reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length
+        : null;
+
+      setStats({
+        totalBookings: formattedBookings.length,
+        pendingBookings: pendingCount,
+        completedLessons: completedCount,
+        averageRating: avgRating,
+        totalEarnings,
+      });
+    } catch (error) {
+      console.error('Error fetching dashboard data:', error);
+      toast.error('Failed to load dashboard data');
+    } finally {
+      setLoadingData(false);
+    }
+  };
+
+  const handleBookingAction = async (bookingId: string, action: 'approved' | 'declined') => {
+    try {
+      const { error } = await supabase
+        .from('bookings')
+        .update({ status: action })
+        .eq('id', bookingId);
+
+      if (error) throw error;
+
+      toast.success(`Booking ${action}!`);
+      fetchDashboardData();
+    } catch (error) {
+      console.error('Error updating booking:', error);
+      toast.error('Failed to update booking');
+    }
+  };
+
+  const handleMarkComplete = async (bookingId: string) => {
+    try {
+      const { error } = await supabase
+        .from('bookings')
+        .update({ status: 'completed' })
+        .eq('id', bookingId);
+
+      if (error) throw error;
+
+      toast.success('Lesson marked as complete!');
+      fetchDashboardData();
+    } catch (error) {
+      console.error('Error completing booking:', error);
+      toast.error('Failed to complete booking');
+    }
+  };
+
+  const pendingBookings = bookings.filter(b => b.status === 'pending');
+  const upcomingBookings = bookings.filter(b => b.status === 'approved');
+  const pastBookings = bookings.filter(b => ['completed', 'declined', 'cancelled'].includes(b.status));
+
+  if (loading || loadingData) {
+    return (
+      <Layout showFooter={false}>
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      </Layout>
+    );
+  }
+
+  return (
+    <Layout showFooter={false}>
+      <div className="container mx-auto px-4 py-8">
+        <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h1 className="text-3xl font-bold">Instructor Dashboard</h1>
+            <p className="text-muted-foreground">Manage your lessons and availability</p>
+          </div>
+          <div className="flex gap-3">
+            <Button variant="outline" asChild>
+              <Link to="/messages">
+                <MessageSquare className="mr-2 h-4 w-4" />
+                Messages
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link to="/instructor/profile">
+                <Settings className="mr-2 h-4 w-4" />
+                Edit Profile
+              </Link>
+            </Button>
+          </div>
+        </div>
+
+        {/* Stats Grid */}
+        <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Users className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Total Bookings</p>
+                  <p className="text-2xl font-bold">{stats.totalBookings}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-warning/10 text-warning">
+                  <Clock className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Pending</p>
+                  <p className="text-2xl font-bold">{stats.pendingBookings}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-success/10 text-success">
+                  <Check className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Completed</p>
+                  <p className="text-2xl font-bold">{stats.completedLessons}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent/10 text-accent">
+                  <Star className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Rating</p>
+                  <p className="text-2xl font-bold">
+                    {stats.averageRating ? stats.averageRating.toFixed(1) : 'N/A'}
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Bookings Tabs */}
+        <Tabs defaultValue="pending">
+          <TabsList>
+            <TabsTrigger value="pending" className="relative">
+              Pending
+              {pendingBookings.length > 0 && (
+                <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
+                  {pendingBookings.length}
+                </Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
+            <TabsTrigger value="past">Past</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="pending" className="mt-6">
+            {pendingBookings.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <p className="text-muted-foreground">No pending booking requests</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-4">
+                {pendingBookings.map((booking) => (
+                  <Card key={booking.id}>
+                    <CardContent className="p-6">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex-1">
+                          <div className="mb-2 flex items-center gap-2">
+                            <h3 className="font-semibold">
+                              {booking.learner?.full_name || 'Learner'}
+                            </h3>
+                            <Badge variant="outline">Pending</Badge>
+                          </div>
+                          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="h-4 w-4" />
+                              {format(new Date(booking.booking_date), 'EEE, MMM d, yyyy')}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Clock className="h-4 w-4" />
+                              {booking.start_time.slice(0, 5)} - {booking.end_time.slice(0, 5)}
+                            </span>
+                          </div>
+                          {booking.learner_message && (
+                            <p className="mt-2 text-sm italic text-muted-foreground">
+                              "{booking.learner_message}"
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleBookingAction(booking.id, 'declined')}
+                          >
+                            <X className="mr-1 h-4 w-4" />
+                            Decline
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => handleBookingAction(booking.id, 'approved')}
+                          >
+                            <Check className="mr-1 h-4 w-4" />
+                            Approve
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="upcoming" className="mt-6">
+            {upcomingBookings.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <p className="text-muted-foreground">No upcoming lessons</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-4">
+                {upcomingBookings.map((booking) => (
+                  <Card key={booking.id}>
+                    <CardContent className="p-6">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex-1">
+                          <div className="mb-2 flex items-center gap-2">
+                            <h3 className="font-semibold">
+                              {booking.learner?.full_name || 'Learner'}
+                            </h3>
+                            <Badge className="bg-success">Confirmed</Badge>
+                          </div>
+                          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="h-4 w-4" />
+                              {format(new Date(booking.booking_date), 'EEE, MMM d, yyyy')}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Clock className="h-4 w-4" />
+                              {booking.start_time.slice(0, 5)} - {booking.end_time.slice(0, 5)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button variant="outline" size="sm" asChild>
+                            <Link to="/messages">Message</Link>
+                          </Button>
+                          <Button size="sm" onClick={() => handleMarkComplete(booking.id)}>
+                            Mark Complete
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="past" className="mt-6">
+            {pastBookings.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <p className="text-muted-foreground">No past lessons</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-4">
+                {pastBookings.map((booking) => (
+                  <Card key={booking.id}>
+                    <CardContent className="p-6">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex-1">
+                          <div className="mb-2 flex items-center gap-2">
+                            <h3 className="font-semibold">
+                              {booking.learner?.full_name || 'Learner'}
+                            </h3>
+                            <Badge
+                              variant={booking.status === 'completed' ? 'default' : 'secondary'}
+                              className={booking.status === 'completed' ? 'bg-success' : ''}
+                            >
+                              {booking.status}
+                            </Badge>
+                          </div>
+                          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="h-4 w-4" />
+                              {format(new Date(booking.booking_date), 'EEE, MMM d, yyyy')}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Clock className="h-4 w-4" />
+                              {booking.start_time.slice(0, 5)} - {booking.end_time.slice(0, 5)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-semibold text-primary">
+                            £{Number(booking.total_price).toFixed(0)}
+                          </p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      </div>
+    </Layout>
+  );
+}

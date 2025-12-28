@@ -1,0 +1,462 @@
+import { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Layout } from '@/components/layout/Layout';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Calendar, Clock, Search, Star, MessageSquare, X } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
+import { toast } from 'sonner';
+import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
+
+interface Booking {
+  id: string;
+  booking_date: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  total_price: number;
+  instructor_id: string;
+  instructor: {
+    id: string;
+    user_id: string;
+    profile: {
+      full_name: string;
+    } | null;
+  } | null;
+  has_review: boolean;
+}
+
+export default function LearnerDashboard() {
+  const { user, userRole, loading } = useAuth();
+  const navigate = useNavigate();
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [loadingData, setLoadingData] = useState(true);
+
+  // Review state
+  const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
+  const [selectedBookingForReview, setSelectedBookingForReview] = useState<Booking | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+
+  useEffect(() => {
+    if (!loading && (!user || userRole !== 'learner')) {
+      navigate('/auth');
+    }
+  }, [user, userRole, loading, navigate]);
+
+  useEffect(() => {
+    if (user) {
+      fetchBookings();
+    }
+  }, [user]);
+
+  const fetchBookings = async () => {
+    try {
+      const { data: bookingsData, error: bookingsError } = await supabase
+        .from('bookings')
+        .select(`
+          *,
+          instructor:instructor_profiles!bookings_instructor_id_fkey(
+            id,
+            user_id,
+            profile:profiles!instructor_profiles_user_id_fkey(full_name)
+          )
+        `)
+        .eq('learner_id', user!.id)
+        .order('booking_date', { ascending: false });
+
+      if (bookingsError) throw bookingsError;
+
+      // Check which bookings have reviews
+      const { data: reviews } = await supabase
+        .from('reviews')
+        .select('booking_id')
+        .eq('learner_id', user!.id);
+
+      const reviewedBookingIds = new Set(reviews?.map((r) => r.booking_id) || []);
+
+      const formattedBookings = (bookingsData || []).map((booking) => ({
+        ...booking,
+        instructor: Array.isArray(booking.instructor)
+          ? {
+              ...booking.instructor[0],
+              profile: Array.isArray(booking.instructor[0]?.profile)
+                ? booking.instructor[0].profile[0]
+                : booking.instructor[0]?.profile,
+            }
+          : booking.instructor
+          ? {
+              ...booking.instructor,
+              profile: Array.isArray(booking.instructor.profile)
+                ? booking.instructor.profile[0]
+                : booking.instructor.profile,
+            }
+          : null,
+        has_review: reviewedBookingIds.has(booking.id),
+      }));
+
+      setBookings(formattedBookings);
+    } catch (error) {
+      console.error('Error fetching bookings:', error);
+      toast.error('Failed to load bookings');
+    } finally {
+      setLoadingData(false);
+    }
+  };
+
+  const handleCancelBooking = async (bookingId: string) => {
+    try {
+      const { error } = await supabase
+        .from('bookings')
+        .update({ status: 'cancelled' })
+        .eq('id', bookingId);
+
+      if (error) throw error;
+
+      toast.success('Booking cancelled');
+      fetchBookings();
+    } catch (error) {
+      console.error('Error cancelling booking:', error);
+      toast.error('Failed to cancel booking');
+    }
+  };
+
+  const handleSubmitReview = async () => {
+    if (!selectedBookingForReview || !selectedBookingForReview.instructor) return;
+
+    setIsSubmittingReview(true);
+
+    try {
+      const { error } = await supabase.from('reviews').insert({
+        booking_id: selectedBookingForReview.id,
+        instructor_id: selectedBookingForReview.instructor.id,
+        learner_id: user!.id,
+        rating: reviewRating,
+        comment: reviewComment || null,
+      });
+
+      if (error) throw error;
+
+      toast.success('Review submitted successfully!');
+      setReviewDialogOpen(false);
+      setSelectedBookingForReview(null);
+      setReviewRating(5);
+      setReviewComment('');
+      fetchBookings();
+    } catch (error) {
+      console.error('Error submitting review:', error);
+      toast.error('Failed to submit review');
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
+
+  const upcomingBookings = bookings.filter((b) =>
+    ['pending', 'approved'].includes(b.status)
+  );
+  const pastBookings = bookings.filter((b) =>
+    ['completed', 'declined', 'cancelled'].includes(b.status)
+  );
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'pending':
+        return <Badge variant="outline">Pending</Badge>;
+      case 'approved':
+        return <Badge className="bg-success">Confirmed</Badge>;
+      case 'completed':
+        return <Badge className="bg-primary">Completed</Badge>;
+      case 'declined':
+        return <Badge variant="destructive">Declined</Badge>;
+      case 'cancelled':
+        return <Badge variant="secondary">Cancelled</Badge>;
+      default:
+        return <Badge>{status}</Badge>;
+    }
+  };
+
+  if (loading || loadingData) {
+    return (
+      <Layout showFooter={false}>
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      </Layout>
+    );
+  }
+
+  return (
+    <Layout showFooter={false}>
+      <div className="container mx-auto px-4 py-8">
+        <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h1 className="text-3xl font-bold">My Lessons</h1>
+            <p className="text-muted-foreground">Manage your driving lessons</p>
+          </div>
+          <div className="flex gap-3">
+            <Button variant="outline" asChild>
+              <Link to="/messages">
+                <MessageSquare className="mr-2 h-4 w-4" />
+                Messages
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link to="/instructors">
+                <Search className="mr-2 h-4 w-4" />
+                Find Instructor
+              </Link>
+            </Button>
+          </div>
+        </div>
+
+        {/* Quick Stats */}
+        <div className="mb-8 grid gap-4 sm:grid-cols-3">
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Calendar className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Upcoming</p>
+                  <p className="text-2xl font-bold">{upcomingBookings.length}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-success/10 text-success">
+                  <Clock className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Completed</p>
+                  <p className="text-2xl font-bold">
+                    {bookings.filter((b) => b.status === 'completed').length}
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent/10 text-accent">
+                  <Star className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Reviews Given</p>
+                  <p className="text-2xl font-bold">
+                    {bookings.filter((b) => b.has_review).length}
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Bookings Tabs */}
+        <Tabs defaultValue="upcoming">
+          <TabsList>
+            <TabsTrigger value="upcoming">
+              Upcoming
+              {upcomingBookings.length > 0 && (
+                <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
+                  {upcomingBookings.length}
+                </Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="past">Past Lessons</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="upcoming" className="mt-6">
+            {upcomingBookings.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <p className="mb-4 text-muted-foreground">No upcoming lessons</p>
+                  <Button asChild>
+                    <Link to="/instructors">Find an Instructor</Link>
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-4">
+                {upcomingBookings.map((booking) => (
+                  <Card key={booking.id}>
+                    <CardContent className="p-6">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex-1">
+                          <div className="mb-2 flex items-center gap-2">
+                            <h3 className="font-semibold">
+                              {booking.instructor?.profile?.full_name || 'Instructor'}
+                            </h3>
+                            {getStatusBadge(booking.status)}
+                          </div>
+                          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="h-4 w-4" />
+                              {format(new Date(booking.booking_date), 'EEE, MMM d, yyyy')}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Clock className="h-4 w-4" />
+                              {booking.start_time.slice(0, 5)} - {booking.end_time.slice(0, 5)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <p className="font-semibold text-primary">
+                            £{Number(booking.total_price).toFixed(0)}
+                          </p>
+                          <div className="flex gap-2">
+                            <Button variant="outline" size="sm" asChild>
+                              <Link to="/messages">Message</Link>
+                            </Button>
+                            {booking.status === 'pending' && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleCancelBooking(booking.id)}
+                              >
+                                <X className="mr-1 h-4 w-4" />
+                                Cancel
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="past" className="mt-6">
+            {pastBookings.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <p className="text-muted-foreground">No past lessons yet</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-4">
+                {pastBookings.map((booking) => (
+                  <Card key={booking.id}>
+                    <CardContent className="p-6">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex-1">
+                          <div className="mb-2 flex items-center gap-2">
+                            <h3 className="font-semibold">
+                              {booking.instructor?.profile?.full_name || 'Instructor'}
+                            </h3>
+                            {getStatusBadge(booking.status)}
+                            {booking.has_review && (
+                              <Badge variant="outline" className="gap-1">
+                                <Star className="h-3 w-3 fill-warning text-warning" />
+                                Reviewed
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="h-4 w-4" />
+                              {format(new Date(booking.booking_date), 'EEE, MMM d, yyyy')}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Clock className="h-4 w-4" />
+                              {booking.start_time.slice(0, 5)} - {booking.end_time.slice(0, 5)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <p className="font-semibold text-primary">
+                            £{Number(booking.total_price).toFixed(0)}
+                          </p>
+                          {booking.status === 'completed' && !booking.has_review && (
+                            <Dialog
+                              open={reviewDialogOpen && selectedBookingForReview?.id === booking.id}
+                              onOpenChange={(open) => {
+                                setReviewDialogOpen(open);
+                                if (open) setSelectedBookingForReview(booking);
+                              }}
+                            >
+                              <DialogTrigger asChild>
+                                <Button size="sm">
+                                  <Star className="mr-1 h-4 w-4" />
+                                  Leave Review
+                                </Button>
+                              </DialogTrigger>
+                              <DialogContent>
+                                <DialogHeader>
+                                  <DialogTitle>Review Your Lesson</DialogTitle>
+                                </DialogHeader>
+                                <div className="space-y-4">
+                                  <div>
+                                    <p className="mb-2 text-sm font-medium">Rating</p>
+                                    <div className="flex gap-1">
+                                      {[1, 2, 3, 4, 5].map((star) => (
+                                        <button
+                                          key={star}
+                                          onClick={() => setReviewRating(star)}
+                                          className="p-1"
+                                        >
+                                          <Star
+                                            className={cn(
+                                              'h-8 w-8 transition-colors',
+                                              star <= reviewRating
+                                                ? 'fill-warning text-warning'
+                                                : 'text-muted-foreground/30'
+                                            )}
+                                          />
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+
+                                  <div>
+                                    <label className="mb-2 block text-sm font-medium">
+                                      Comment (optional)
+                                    </label>
+                                    <Textarea
+                                      value={reviewComment}
+                                      onChange={(e) => setReviewComment(e.target.value)}
+                                      placeholder="Share your experience with this instructor..."
+                                      rows={4}
+                                      maxLength={500}
+                                    />
+                                  </div>
+
+                                  <Button
+                                    className="w-full"
+                                    onClick={handleSubmitReview}
+                                    disabled={isSubmittingReview}
+                                  >
+                                    {isSubmittingReview ? 'Submitting...' : 'Submit Review'}
+                                  </Button>
+                                </div>
+                              </DialogContent>
+                            </Dialog>
+                          )}
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      </div>
+    </Layout>
+  );
+}

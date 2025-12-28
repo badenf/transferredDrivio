@@ -8,6 +8,11 @@ import Index from "./pages/Index";
 import Auth from "./pages/Auth";
 import Instructors from "./pages/Instructors";
 import InstructorProfile from "./pages/InstructorProfile";
+import InstructorDashboard from "./pages/instructor/Dashboard";
+import InstructorProfileEdit from "./pages/instructor/Profile";
+import InstructorAvailability from "./pages/instructor/Availability";
+import LearnerDashboard from "./pages/learner/Dashboard";
+import Messages from "./pages/Messages";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -24,7 +29,11 @@ const App = () => (
             <Route path="/auth" element={<Auth />} />
             <Route path="/instructors" element={<Instructors />} />
             <Route path="/instructor/:id" element={<InstructorProfile />} />
-            {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+            <Route path="/instructor/dashboard" element={<InstructorDashboard />} />
+            <Route path="/instructor/profile" element={<InstructorProfileEdit />} />
+            <Route path="/instructor/availability" element={<InstructorAvailability />} />
+            <Route path="/learner/dashboard" element={<LearnerDashboard />} />
+            <Route path="/messages" element={<Messages />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

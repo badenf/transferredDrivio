@@ -209,7 +209,7 @@ export default function Index() {
                   <Button size="lg" variant="secondary" asChild>
                     <Link to="/instructors">Find an Instructor</Link>
                   </Button>
-                  <Button size="lg" variant="outline" className="border-primary-foreground/30 text-primary-foreground hover:bg-primary-foreground/10" asChild>
+                  <Button size="lg" variant="outline" className="border-primary-foreground/30 bg-primary-foreground text-primary hover:bg-primary-foreground/90" asChild>
                     <Link to="/auth?mode=signup&role=instructor">List Your Services</Link>
                   </Button>
                 </div>

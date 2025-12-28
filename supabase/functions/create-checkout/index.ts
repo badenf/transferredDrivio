@@ -125,7 +125,7 @@ serve(async (req) => {
         },
       },
       success_url: `${origin}/payment-success?booking_ids=${bookingIdsParam}`,
-      cancel_url: `${origin}/instructor/${instructorId}?payment=cancelled`,
+      cancel_url: `${origin}/payment-cancelled?instructor=${instructorId}`,
       metadata: {
         booking_ids: bookingIdsParam,
         instructor_id: instructorId,

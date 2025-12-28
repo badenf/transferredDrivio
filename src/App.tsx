@@ -15,6 +15,7 @@ import InstructorResources from "./pages/InstructorResources";
 import LearnerDashboard from "./pages/learner/Dashboard";
 import Messages from "./pages/Messages";
 import PaymentSuccess from "./pages/PaymentSuccess";
+import PaymentCancelled from "./pages/PaymentCancelled";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -38,6 +39,7 @@ const App = () => (
             <Route path="/learner/dashboard" element={<LearnerDashboard />} />
             <Route path="/messages" element={<Messages />} />
             <Route path="/payment-success" element={<PaymentSuccess />} />
+            <Route path="/payment-cancelled" element={<PaymentCancelled />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

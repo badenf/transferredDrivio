@@ -146,13 +146,18 @@ export default function Messages() {
             // Refresh conversations to update last message
             fetchConversations();
 
-            // If this message is for the current conversation, add it
+            // If this message is for the current conversation, add it (but prevent duplicates)
             if (
               selectedConversation &&
               (newMsg.sender_id === selectedConversation.other_user_id ||
                 newMsg.receiver_id === selectedConversation.other_user_id)
             ) {
-              setMessages((prev) => [...prev, newMsg]);
+              setMessages((prev) => {
+                // Check if message already exists (from optimistic update)
+                const exists = prev.some((m) => m.id === newMsg.id || m.content === newMsg.content && m.sender_id === newMsg.sender_id && Math.abs(new Date(m.created_at).getTime() - new Date(newMsg.created_at).getTime()) < 5000);
+                if (exists) return prev;
+                return [...prev, newMsg];
+              });
             }
           }
         }

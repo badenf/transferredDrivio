@@ -2,8 +2,11 @@ import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Package, Check, Percent } from 'lucide-react';
+import { Package, Percent, Loader2, ShoppingCart } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
+import { usePackageCheckout } from '@/hooks/usePackageCheckout';
+import { toast } from 'sonner';
 
 interface LessonPackage {
   id: string;
@@ -15,12 +18,14 @@ interface LessonPackage {
 interface LessonPackagesProps {
   hourlyRate: number;
   instructorId: string;
-  onSelect?: (packageId: string, totalPrice: number) => void;
 }
 
-export function LessonPackages({ hourlyRate, instructorId, onSelect }: LessonPackagesProps) {
+export function LessonPackages({ hourlyRate, instructorId }: LessonPackagesProps) {
+  const { user, userRole } = useAuth();
+  const { loading: checkoutLoading, redirectToPackageCheckout } = usePackageCheckout();
   const [packages, setPackages] = useState<LessonPackage[]>([]);
   const [loading, setLoading] = useState(true);
+  const [purchasingId, setPurchasingId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchPackages();
@@ -53,7 +58,36 @@ export function LessonPackages({ hourlyRate, instructorId, onSelect }: LessonPac
     };
   };
 
+  const handlePurchase = async (pkg: LessonPackage) => {
+    if (!user) {
+      toast.error('Please sign in to purchase packages');
+      return;
+    }
+
+    if (userRole !== 'learner') {
+      toast.error('Only learners can purchase packages');
+      return;
+    }
+
+    const { discountedPrice } = calculatePrice(pkg);
+    setPurchasingId(pkg.id);
+
+    await redirectToPackageCheckout({
+      packageId: pkg.id,
+      instructorId,
+      totalAmount: discountedPrice,
+      packageName: pkg.name,
+      lessonCount: pkg.lesson_count,
+    });
+
+    setPurchasingId(null);
+  };
+
   if (loading) {
+    return null;
+  }
+
+  if (packages.length === 0) {
     return null;
   }
 
@@ -69,6 +103,7 @@ export function LessonPackages({ hourlyRate, instructorId, onSelect }: LessonPac
         <div className="space-y-3">
           {packages.map((pkg) => {
             const { fullPrice, discountedPrice, savings } = calculatePrice(pkg);
+            const isPurchasing = purchasingId === pkg.id;
             
             return (
               <div
@@ -78,7 +113,7 @@ export function LessonPackages({ hourlyRate, instructorId, onSelect }: LessonPac
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
                     <h4 className="font-medium">{pkg.name}</h4>
-                    <Badge variant="secondary" className="bg-success/10 text-success">
+                    <Badge variant="secondary" className="bg-green-500/10 text-green-600">
                       <Percent className="mr-1 h-3 w-3" />
                       {pkg.discount_percentage}% off
                     </Badge>
@@ -88,25 +123,31 @@ export function LessonPackages({ hourlyRate, instructorId, onSelect }: LessonPac
                   </p>
                 </div>
                 
-                <div className="text-right">
+                <div className="text-right mr-4">
                   <p className="text-sm text-muted-foreground line-through">
                     £{fullPrice.toFixed(2)}
                   </p>
                   <p className="text-lg font-bold">£{discountedPrice.toFixed(2)}</p>
-                  <p className="text-xs text-success">Save £{savings.toFixed(2)}</p>
+                  <p className="text-xs text-green-600">Save £{savings.toFixed(2)}</p>
                 </div>
 
-                {onSelect && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="ml-4"
-                    onClick={() => onSelect(pkg.id, discountedPrice)}
-                  >
-                    <Check className="mr-1 h-4 w-4" />
-                    Select
-                  </Button>
-                )}
+                <Button
+                  size="sm"
+                  disabled={isPurchasing || checkoutLoading || !user}
+                  onClick={() => handlePurchase(pkg)}
+                >
+                  {isPurchasing ? (
+                    <>
+                      <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                      Processing
+                    </>
+                  ) : (
+                    <>
+                      <ShoppingCart className="mr-1 h-4 w-4" />
+                      Buy
+                    </>
+                  )}
+                </Button>
               </div>
             );
           })}

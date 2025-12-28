@@ -85,7 +85,34 @@ serve(async (req) => {
         const session = event.data.object as Stripe.Checkout.Session;
         console.log("Checkout session completed:", session.id);
 
-        // Handle checkout completion - update bookings if not already done via payment_intent
+        // Check if this is a package purchase
+        if (session.metadata?.type === "package_purchase" && session.payment_status === "paid") {
+          const { package_id, instructor_id, learner_id, lesson_count } = session.metadata;
+          
+          // Get the package details
+          const { data: pkg } = await supabaseClient
+            .from("lesson_packages")
+            .select("*")
+            .eq("id", package_id)
+            .single();
+
+          if (pkg) {
+            // Create package purchase record
+            await supabaseClient.from("package_purchases").insert({
+              package_id,
+              instructor_id,
+              learner_id,
+              lessons_remaining: parseInt(lesson_count),
+              total_paid: session.amount_total ? session.amount_total / 100 : 0,
+              stripe_payment_intent_id: session.payment_intent as string,
+              status: "active",
+            });
+
+            console.log("Package purchase created:", { package_id, learner_id, instructor_id });
+          }
+        }
+
+        // Handle regular booking checkout completion
         const bookingIdsStr = session.metadata?.booking_ids;
         if (bookingIdsStr && session.payment_status === "paid") {
           const bookingIds = bookingIdsStr.split(",").filter(Boolean);

@@ -61,6 +61,13 @@ interface TimeSlot {
   available: boolean;
 }
 
+interface ExistingBooking {
+  booking_date: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+}
+
 export default function InstructorProfile() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -70,6 +77,7 @@ export default function InstructorProfile() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [availability, setAvailability] = useState<AvailabilitySlot[]>([]);
   const [blockedDates, setBlockedDates] = useState<BlockedDate[]>([]);
+  const [existingBookings, setExistingBookings] = useState<ExistingBooking[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [selectedDate, setSelectedDate] = useState<Date | undefined>();
@@ -140,6 +148,15 @@ export default function InstructorProfile() {
         .eq('instructor_id', id);
 
       setBlockedDates(blockedData || []);
+
+      // Fetch existing bookings (pending, approved) to exclude booked slots
+      const { data: bookingsData } = await supabase
+        .from('bookings')
+        .select('booking_date, start_time, end_time, status')
+        .eq('instructor_id', id)
+        .in('status', ['pending', 'approved']);
+
+      setExistingBookings(bookingsData || []);
     } catch (error) {
       console.error('Error fetching instructor:', error);
       toast.error('Failed to load instructor profile');
@@ -151,6 +168,15 @@ export default function InstructorProfile() {
   const getAverageRating = () => {
     if (reviews.length === 0) return null;
     return reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length;
+  };
+
+  const isSlotBooked = (date: Date, slotStart: string): boolean => {
+    const dateStr = format(date, 'yyyy-MM-dd');
+    return existingBookings.some(
+      (booking) =>
+        booking.booking_date === dateStr &&
+        booking.start_time === slotStart + ':00'
+    );
   };
 
   const getAvailableSlotsForDate = (date: Date): TimeSlot[] => {
@@ -166,11 +192,16 @@ export default function InstructorProfile() {
       const endHour = parseInt(slot.end_time.split(':')[0]);
 
       for (let hour = startHour; hour < endHour; hour++) {
-        slots.push({
-          start: `${hour.toString().padStart(2, '0')}:00`,
-          end: `${(hour + 1).toString().padStart(2, '0')}:00`,
-          available: true,
-        });
+        const slotStart = `${hour.toString().padStart(2, '0')}:00`;
+        const isBooked = isSlotBooked(date, slotStart);
+        
+        if (!isBooked) {
+          slots.push({
+            start: slotStart,
+            end: `${(hour + 1).toString().padStart(2, '0')}:00`,
+            available: true,
+          });
+        }
       }
     });
 

@@ -8,11 +8,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Calendar } from '@/components/ui/calendar';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Label } from '@/components/ui/label';
+import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft, Repeat } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
-import { format, addDays, isSameDay, parseISO } from 'date-fns';
+import { format, addDays, addWeeks, isSameDay, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 
 interface InstructorData {
@@ -85,6 +87,11 @@ export default function InstructorProfile() {
   const [bookingMessage, setBookingMessage] = useState('');
   const [bookingDialogOpen, setBookingDialogOpen] = useState(false);
   const [isBooking, setIsBooking] = useState(false);
+
+  // Recurring booking state
+  const [isRecurring, setIsRecurring] = useState(false);
+  const [recurrenceType, setRecurrenceType] = useState<'weekly' | 'biweekly'>('weekly');
+  const [recurrenceWeeks, setRecurrenceWeeks] = useState(4);
 
   useEffect(() => {
     if (id) {
@@ -225,6 +232,49 @@ export default function InstructorProfile() {
     });
   };
 
+  // Check if a recurring slot is available
+  const isRecurringSlotAvailable = (startDate: Date, slot: TimeSlot): boolean => {
+    const interval = recurrenceType === 'weekly' ? 1 : 2;
+    
+    for (let i = 0; i < recurrenceWeeks; i++) {
+      const checkDate = addWeeks(startDate, i * interval);
+      const dayOfWeek = checkDate.getDay();
+      
+      // Check if instructor has availability on this day
+      const daySlots = availability.filter((s) => s.day_of_week === dayOfWeek);
+      if (daySlots.length === 0) return false;
+      
+      // Check if the slot time is within any availability window
+      const slotHour = parseInt(slot.start.split(':')[0]);
+      const hasTimeSlot = daySlots.some((s) => {
+        const startHour = parseInt(s.start_time.split(':')[0]);
+        const endHour = parseInt(s.end_time.split(':')[0]);
+        return slotHour >= startHour && slotHour < endHour;
+      });
+      if (!hasTimeSlot) return false;
+      
+      // Check if the date is blocked
+      if (isDateBlocked(checkDate)) return false;
+      
+      // Check if the slot is already booked
+      if (isSlotBooked(checkDate, slot.start)) return false;
+    }
+    
+    return true;
+  };
+
+  const getRecurringDates = (): Date[] => {
+    if (!selectedDate) return [];
+    const dates: Date[] = [];
+    const interval = recurrenceType === 'weekly' ? 1 : 2;
+    
+    for (let i = 0; i < recurrenceWeeks; i++) {
+      dates.push(addWeeks(selectedDate, i * interval));
+    }
+    
+    return dates;
+  };
+
   const handleBooking = async () => {
     if (!user || !selectedDate || !selectedSlot || !instructor) return;
 
@@ -236,23 +286,55 @@ export default function InstructorProfile() {
     setIsBooking(true);
 
     try {
-      const { error } = await supabase.from('bookings').insert({
-        instructor_id: instructor.id,
-        learner_id: user.id,
-        booking_date: format(selectedDate, 'yyyy-MM-dd'),
-        start_time: selectedSlot.start,
-        end_time: selectedSlot.end,
-        total_price: instructor.hourly_rate,
-        learner_message: bookingMessage || null,
-      });
+      if (isRecurring) {
+        // Check availability for all recurring dates
+        if (!isRecurringSlotAvailable(selectedDate, selectedSlot)) {
+          toast.error('Some dates in your recurring booking are not available. Please choose a different time or reduce the number of weeks.');
+          setIsBooking(false);
+          return;
+        }
 
-      if (error) throw error;
+        // Create recurring bookings
+        const recurringGroupId = crypto.randomUUID();
+        const bookings = getRecurringDates().map((date) => ({
+          instructor_id: instructor.id,
+          learner_id: user.id,
+          booking_date: format(date, 'yyyy-MM-dd'),
+          start_time: selectedSlot.start,
+          end_time: selectedSlot.end,
+          total_price: instructor.hourly_rate,
+          learner_message: bookingMessage || null,
+          recurring_group_id: recurringGroupId,
+          recurrence_type: recurrenceType,
+        }));
 
-      toast.success('Booking request sent! The instructor will review your request.');
+        const { error } = await supabase.from('bookings').insert(bookings);
+        if (error) throw error;
+
+        toast.success(`${recurrenceWeeks} recurring lessons booked! The instructor will review your requests.`);
+      } else {
+        // Single booking
+        const { error } = await supabase.from('bookings').insert({
+          instructor_id: instructor.id,
+          learner_id: user.id,
+          booking_date: format(selectedDate, 'yyyy-MM-dd'),
+          start_time: selectedSlot.start,
+          end_time: selectedSlot.end,
+          total_price: instructor.hourly_rate,
+          learner_message: bookingMessage || null,
+        });
+
+        if (error) throw error;
+
+        toast.success('Booking request sent! The instructor will review your request.');
+      }
+
       setBookingDialogOpen(false);
       setSelectedDate(undefined);
       setSelectedSlot(null);
       setBookingMessage('');
+      setIsRecurring(false);
+      setRecurrenceWeeks(4);
     } catch (error) {
       console.error('Error creating booking:', error);
       toast.error('Failed to create booking. Please try again.');
@@ -526,10 +608,66 @@ export default function InstructorProfile() {
                       <DialogTitle>Confirm Booking Request</DialogTitle>
                     </DialogHeader>
                     <div className="space-y-4">
+                      {/* Recurring option */}
+                      <div className="rounded-lg border p-4">
+                        <div className="mb-3 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <Repeat className="h-4 w-4 text-primary" />
+                            <Label className="font-medium">Recurring Lessons</Label>
+                          </div>
+                          <Button
+                            variant={isRecurring ? 'default' : 'outline'}
+                            size="sm"
+                            onClick={() => setIsRecurring(!isRecurring)}
+                          >
+                            {isRecurring ? 'Enabled' : 'Disabled'}
+                          </Button>
+                        </div>
+                        
+                        {isRecurring && (
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <Label className="text-xs text-muted-foreground">Frequency</Label>
+                              <Select
+                                value={recurrenceType}
+                                onValueChange={(v) => setRecurrenceType(v as 'weekly' | 'biweekly')}
+                              >
+                                <SelectTrigger className="mt-1">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="weekly">Weekly</SelectItem>
+                                  <SelectItem value="biweekly">Every 2 weeks</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            <div>
+                              <Label className="text-xs text-muted-foreground">Duration</Label>
+                              <Select
+                                value={recurrenceWeeks.toString()}
+                                onValueChange={(v) => setRecurrenceWeeks(parseInt(v))}
+                              >
+                                <SelectTrigger className="mt-1">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="2">2 weeks</SelectItem>
+                                  <SelectItem value="4">4 weeks</SelectItem>
+                                  <SelectItem value="6">6 weeks</SelectItem>
+                                  <SelectItem value="8">8 weeks</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
                       <div className="rounded-lg bg-muted p-4">
                         <div className="grid grid-cols-2 gap-4 text-sm">
                           <div>
-                            <p className="text-muted-foreground">Date</p>
+                            <p className="text-muted-foreground">
+                              {isRecurring ? 'Starting Date' : 'Date'}
+                            </p>
                             <p className="font-medium">
                               {selectedDate && format(selectedDate, 'EEEE, MMM d, yyyy')}
                             </p>
@@ -545,10 +683,35 @@ export default function InstructorProfile() {
                             <p className="font-medium">{instructor.profile?.full_name}</p>
                           </div>
                           <div>
-                            <p className="text-muted-foreground">Price</p>
-                            <p className="font-medium">£{Number(instructor.hourly_rate).toFixed(0)}</p>
+                            <p className="text-muted-foreground">
+                              {isRecurring ? 'Total Price' : 'Price'}
+                            </p>
+                            <p className="font-medium">
+                              £{isRecurring 
+                                ? (Number(instructor.hourly_rate) * recurrenceWeeks).toFixed(0)
+                                : Number(instructor.hourly_rate).toFixed(0)
+                              }
+                              {isRecurring && (
+                                <span className="text-xs text-muted-foreground">
+                                  {' '}({recurrenceWeeks} lessons)
+                                </span>
+                              )}
+                            </p>
                           </div>
                         </div>
+                        
+                        {isRecurring && selectedDate && (
+                          <div className="mt-3 border-t pt-3">
+                            <p className="mb-2 text-xs font-medium text-muted-foreground">Scheduled Dates:</p>
+                            <div className="flex flex-wrap gap-1">
+                              {getRecurringDates().map((date, i) => (
+                                <Badge key={i} variant="outline" className="text-xs">
+                                  {format(date, 'MMM d')}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       <div>
@@ -568,11 +731,16 @@ export default function InstructorProfile() {
                         onClick={handleBooking}
                         disabled={isBooking}
                       >
-                        {isBooking ? 'Sending Request...' : 'Send Booking Request'}
+                        {isBooking 
+                          ? 'Sending Request...' 
+                          : isRecurring 
+                            ? `Book ${recurrenceWeeks} Recurring Lessons`
+                            : 'Send Booking Request'
+                        }
                       </Button>
 
                       <p className="text-center text-xs text-muted-foreground">
-                        The instructor will review and approve your request.
+                        The instructor will review and approve your request{isRecurring ? 's' : ''}.
                         Payment will be collected after approval.
                       </p>
                     </div>

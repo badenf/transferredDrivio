@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { Search, MapPin, Star, Car, Filter, X } from 'lucide-react';
+import { Search, MapPin, Star, Car, Filter, X, Globe, User } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
@@ -22,6 +22,8 @@ interface Instructor {
   years_experience: number | null;
   areas_covered: string[];
   certifications: string[] | null;
+  gender: string | null;
+  languages: string[] | null;
   profile: {
     full_name: string;
     avatar_url: string | null;
@@ -35,8 +37,14 @@ export default function Instructors() {
   const [loading, setLoading] = useState(true);
   const [searchLocation, setSearchLocation] = useState('');
   const [transmissionFilter, setTransmissionFilter] = useState<string>('all');
-  const [priceRange, setPriceRange] = useState([20, 80]);
+  const [priceRange, setPriceRange] = useState([15, 100]);
+  const [ratingFilter, setRatingFilter] = useState<string>('all');
+  const [genderFilter, setGenderFilter] = useState<string>('all');
+  const [languageFilter, setLanguageFilter] = useState<string>('all');
   const [filtersOpen, setFiltersOpen] = useState(false);
+
+  // Get unique languages from all instructors
+  const allLanguages = [...new Set(instructors.flatMap(i => i.languages || ['English']))].sort();
 
   useEffect(() => {
     fetchInstructors();
@@ -114,8 +122,48 @@ export default function Instructors() {
       return false;
     }
 
+    // Rating filter
+    if (ratingFilter !== 'all') {
+      const minRating = parseFloat(ratingFilter);
+      if (!instructor.average_rating || instructor.average_rating < minRating) {
+        return false;
+      }
+    }
+
+    // Gender filter
+    if (genderFilter !== 'all') {
+      if (instructor.gender !== genderFilter) {
+        return false;
+      }
+    }
+
+    // Language filter
+    if (languageFilter !== 'all') {
+      const languages = instructor.languages || ['English'];
+      if (!languages.includes(languageFilter)) {
+        return false;
+      }
+    }
+
     return true;
   });
+
+  const activeFilterCount = [
+    transmissionFilter !== 'all',
+    priceRange[0] !== 15 || priceRange[1] !== 100,
+    ratingFilter !== 'all',
+    genderFilter !== 'all',
+    languageFilter !== 'all',
+  ].filter(Boolean).length;
+
+  const clearAllFilters = () => {
+    setTransmissionFilter('all');
+    setPriceRange([15, 100]);
+    setRatingFilter('all');
+    setGenderFilter('all');
+    setLanguageFilter('all');
+    setSearchLocation('');
+  };
 
   const FilterContent = () => (
     <div className="space-y-6">
@@ -147,17 +195,61 @@ export default function Instructors() {
         />
       </div>
 
+      <div className="space-y-2">
+        <label className="text-sm font-medium">Minimum Rating</label>
+        <Select value={ratingFilter} onValueChange={setRatingFilter}>
+          <SelectTrigger>
+            <SelectValue placeholder="Any rating" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Any rating</SelectItem>
+            <SelectItem value="4.5">4.5+ stars</SelectItem>
+            <SelectItem value="4">4+ stars</SelectItem>
+            <SelectItem value="3.5">3.5+ stars</SelectItem>
+            <SelectItem value="3">3+ stars</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="space-y-2">
+        <label className="text-sm font-medium">Instructor Gender</label>
+        <Select value={genderFilter} onValueChange={setGenderFilter}>
+          <SelectTrigger>
+            <SelectValue placeholder="Any gender" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Any gender</SelectItem>
+            <SelectItem value="male">Male</SelectItem>
+            <SelectItem value="female">Female</SelectItem>
+            <SelectItem value="other">Other</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="space-y-2">
+        <label className="text-sm font-medium">Language</label>
+        <Select value={languageFilter} onValueChange={setLanguageFilter}>
+          <SelectTrigger>
+            <SelectValue placeholder="Any language" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Any language</SelectItem>
+            {allLanguages.map((lang) => (
+              <SelectItem key={lang} value={lang}>
+                {lang}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
       <Button
         variant="outline"
         className="w-full"
-        onClick={() => {
-          setTransmissionFilter('all');
-          setPriceRange([20, 80]);
-          setSearchLocation('');
-        }}
+        onClick={clearAllFilters}
       >
         <X className="mr-2 h-4 w-4" />
-        Clear Filters
+        Clear All Filters
       </Button>
     </div>
   );
@@ -203,6 +295,11 @@ export default function Instructors() {
                 <Button variant="outline" className="lg:hidden">
                   <Filter className="mr-2 h-4 w-4" />
                   Filters
+                  {activeFilterCount > 0 && (
+                    <Badge variant="secondary" className="ml-2">
+                      {activeFilterCount}
+                    </Badge>
+                  )}
                 </Button>
               </SheetTrigger>
               <SheetContent>
@@ -250,11 +347,7 @@ export default function Instructors() {
                   </p>
                   <Button
                     variant="link"
-                    onClick={() => {
-                      setTransmissionFilter('all');
-                      setPriceRange([20, 80]);
-                      setSearchLocation('');
-                    }}
+                    onClick={clearAllFilters}
                   >
                     Clear all filters
                   </Button>

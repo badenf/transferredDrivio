@@ -41,10 +41,13 @@ export default function InstructorProfileEdit() {
     certifications: [] as string[],
     areas_covered: [] as string[],
     is_available: true,
+    gender: '' as string,
+    languages: ['English'] as string[],
   });
 
   const [newCertification, setNewCertification] = useState('');
   const [newArea, setNewArea] = useState('');
+  const [newLanguage, setNewLanguage] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -85,6 +88,8 @@ export default function InstructorProfileEdit() {
           certifications: data.certifications || [],
           areas_covered: data.areas_covered || [],
           is_available: data.is_available ?? true,
+          gender: data.gender || '',
+          languages: data.languages || ['English'],
         });
       }
 
@@ -181,6 +186,8 @@ export default function InstructorProfileEdit() {
           certifications: profile.certifications,
           areas_covered: profile.areas_covered,
           is_available: profile.is_available,
+          gender: profile.gender || null,
+          languages: profile.languages,
         })
         .eq('user_id', user!.id);
 
@@ -226,6 +233,23 @@ export default function InstructorProfileEdit() {
     setProfile({
       ...profile,
       areas_covered: profile.areas_covered.filter((a) => a !== area),
+    });
+  };
+
+  const addLanguage = () => {
+    if (newLanguage.trim() && !profile.languages.includes(newLanguage.trim())) {
+      setProfile({
+        ...profile,
+        languages: [...profile.languages, newLanguage.trim()],
+      });
+      setNewLanguage('');
+    }
+  };
+
+  const removeLanguage = (lang: string) => {
+    setProfile({
+      ...profile,
+      languages: profile.languages.filter((l) => l !== lang),
     });
   };
 
@@ -376,24 +400,85 @@ export default function InstructorProfileEdit() {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="transmission">Transmission Type</Label>
-                <Select
-                  value={profile.transmission_type}
-                  onValueChange={(value: 'manual' | 'automatic' | 'both') =>
-                    setProfile({ ...profile, transmission_type: value })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="manual">Manual</SelectItem>
-                    <SelectItem value="automatic">Automatic</SelectItem>
-                    <SelectItem value="both">Both</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="transmission">Transmission Type</Label>
+                  <Select
+                    value={profile.transmission_type}
+                    onValueChange={(value: 'manual' | 'automatic' | 'both') =>
+                      setProfile({ ...profile, transmission_type: value })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="manual">Manual</SelectItem>
+                      <SelectItem value="automatic">Automatic</SelectItem>
+                      <SelectItem value="both">Both</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="gender">Gender</Label>
+                  <Select
+                    value={profile.gender}
+                    onValueChange={(value) =>
+                      setProfile({ ...profile, gender: value })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select gender" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="male">Male</SelectItem>
+                      <SelectItem value="female">Female</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                      <SelectItem value="prefer_not_to_say">Prefer not to say</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Languages */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Languages</CardTitle>
+              <CardDescription>Languages you can teach in</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex gap-2">
+                <Input
+                  value={newLanguage}
+                  onChange={(e) => setNewLanguage(e.target.value)}
+                  placeholder="e.g. Spanish, Punjabi, Urdu"
+                  onKeyPress={(e) => e.key === 'Enter' && addLanguage()}
+                />
+                <Button type="button" variant="outline" onClick={addLanguage}>
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {profile.languages.map((lang, index) => (
+                  <Badge key={index} variant="secondary" className="gap-1 pr-1">
+                    {lang}
+                    <button
+                      onClick={() => removeLanguage(lang)}
+                      className="ml-1 rounded-full p-0.5 hover:bg-muted"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ))}
+              </div>
+              {profile.languages.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Add at least one language
+                </p>
+              )}
             </CardContent>
           </Card>
 

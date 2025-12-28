@@ -10,7 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import { LessonCalendar } from '@/components/instructor/LessonCalendar';
+import { LessonCalendar } from '@/components/calendar/LessonCalendar';
 
 interface Booking {
   id: string;
@@ -276,7 +276,7 @@ export default function InstructorDashboard() {
           </TabsList>
 
           <TabsContent value="calendar" className="mt-6">
-            <LessonCalendar bookings={bookings} />
+            <LessonCalendar bookings={bookings} viewType="instructor" />
           </TabsContent>
 
           <TabsContent value="pending" className="mt-6">

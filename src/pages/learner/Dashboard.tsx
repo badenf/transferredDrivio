@@ -7,12 +7,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { Calendar, Clock, Search, Star, MessageSquare, X, User, Upload, Camera } from 'lucide-react';
+import { Calendar, Clock, Search, Star, MessageSquare, X, User, Upload, Camera, CalendarDays } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { LessonCalendar } from '@/components/calendar/LessonCalendar';
 
 interface Booking {
   id: string;
@@ -369,8 +370,12 @@ export default function LearnerDashboard() {
         </div>
 
         {/* Bookings Tabs */}
-        <Tabs defaultValue="upcoming">
+        <Tabs defaultValue="calendar">
           <TabsList>
+            <TabsTrigger value="calendar">
+              <CalendarDays className="mr-2 h-4 w-4" />
+              Calendar
+            </TabsTrigger>
             <TabsTrigger value="upcoming">
               Upcoming
               {upcomingBookings.length > 0 && (
@@ -381,6 +386,10 @@ export default function LearnerDashboard() {
             </TabsTrigger>
             <TabsTrigger value="past">Past Lessons</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="calendar" className="mt-6">
+            <LessonCalendar bookings={bookings} viewType="learner" />
+          </TabsContent>
 
           <TabsContent value="upcoming" className="mt-6">
             {upcomingBookings.length === 0 ? (

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays, RefreshCw, Repeat } from 'lucide-react';
+import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays, RefreshCw, Repeat, Bell } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -25,6 +25,19 @@ interface Booking {
   instructor_id: string;
   recurring_group_id: string | null;
   recurrence_type: string | null;
+  learner: {
+    full_name: string;
+    email: string;
+  } | null;
+}
+
+interface WaitingListEntry {
+  id: string;
+  preferred_date: string;
+  preferred_time: string;
+  message: string | null;
+  status: string;
+  created_at: string;
   learner: {
     full_name: string;
     email: string;
@@ -52,6 +65,7 @@ export default function InstructorDashboard() {
   });
   const [instructorProfileId, setInstructorProfileId] = useState<string | null>(null);
   const [loadingData, setLoadingData] = useState(true);
+  const [waitingList, setWaitingList] = useState<WaitingListEntry[]>([]);
 
   // Reschedule state
   const [rescheduleDialogOpen, setRescheduleDialogOpen] = useState(false);
@@ -128,6 +142,36 @@ export default function InstructorDashboard() {
         averageRating: avgRating,
         totalEarnings,
       });
+
+      // Fetch waiting list
+      const { data: waitingListData } = await supabase
+        .from('waiting_list')
+        .select('*')
+        .eq('instructor_id', profile.id)
+        .eq('status', 'waiting')
+        .order('created_at', { ascending: true });
+
+      // Fetch learner profiles for waiting list
+      if (waitingListData && waitingListData.length > 0) {
+        const learnerIds = waitingListData.map(w => w.learner_id);
+        const { data: learnerProfiles } = await supabase
+          .from('profiles')
+          .select('user_id, full_name, email')
+          .in('user_id', learnerIds);
+
+        const learnerMap = new Map(
+          (learnerProfiles || []).map(p => [p.user_id, { full_name: p.full_name, email: p.email }])
+        );
+
+        const formattedWaitingList = waitingListData.map(entry => ({
+          ...entry,
+          learner: learnerMap.get(entry.learner_id) || null,
+        }));
+
+        setWaitingList(formattedWaitingList);
+      } else {
+        setWaitingList([]);
+      }
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
       toast.error('Failed to load dashboard data');
@@ -167,6 +211,23 @@ export default function InstructorDashboard() {
     } catch (error) {
       console.error('Error completing booking:', error);
       toast.error('Failed to complete booking');
+    }
+  };
+
+  const handleRemoveFromWaitingList = async (entryId: string) => {
+    try {
+      const { error } = await supabase
+        .from('waiting_list')
+        .update({ status: 'expired' })
+        .eq('id', entryId);
+
+      if (error) throw error;
+
+      toast.success('Removed from waiting list');
+      fetchDashboardData();
+    } catch (error) {
+      console.error('Error removing from waiting list:', error);
+      toast.error('Failed to remove from waiting list');
     }
   };
 
@@ -291,6 +352,15 @@ export default function InstructorDashboard() {
               )}
             </TabsTrigger>
             <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
+            <TabsTrigger value="waiting" className="relative">
+              <Bell className="mr-2 h-4 w-4" />
+              Waiting List
+              {waitingList.length > 0 && (
+                <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs" variant="secondary">
+                  {waitingList.length}
+                </Badge>
+              )}
+            </TabsTrigger>
             <TabsTrigger value="past">Past</TabsTrigger>
           </TabsList>
 
@@ -472,6 +542,73 @@ export default function InstructorDashboard() {
                           <p className="font-semibold text-primary">
                             £{Number(booking.total_price).toFixed(0)}
                           </p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="waiting" className="mt-6">
+            {waitingList.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <Bell className="mx-auto mb-4 h-12 w-12 text-muted-foreground/50" />
+                  <p className="text-muted-foreground">No one on the waiting list</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Learners can join your waiting list when your slots are fully booked
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-4">
+                {waitingList.map((entry) => (
+                  <Card key={entry.id}>
+                    <CardContent className="p-6">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex-1">
+                          <div className="mb-2 flex items-center gap-2">
+                            <h3 className="font-semibold">
+                              {entry.learner?.full_name || 'Learner'}
+                            </h3>
+                            <Badge variant="outline">
+                              <Bell className="mr-1 h-3 w-3" />
+                              Waiting
+                            </Badge>
+                          </div>
+                          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="h-4 w-4" />
+                              {format(new Date(entry.preferred_date), 'EEE, MMM d, yyyy')}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Clock className="h-4 w-4" />
+                              {entry.preferred_time.slice(0, 5)}
+                            </span>
+                          </div>
+                          {entry.message && (
+                            <p className="mt-2 text-sm italic text-muted-foreground">
+                              "{entry.message}"
+                            </p>
+                          )}
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Joined {format(new Date(entry.created_at), 'MMM d, yyyy')}
+                          </p>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button variant="outline" size="sm" asChild>
+                            <Link to="/messages">Contact</Link>
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleRemoveFromWaitingList(entry.id)}
+                          >
+                            <X className="mr-1 h-4 w-4" />
+                            Remove
+                          </Button>
                         </div>
                       </div>
                     </CardContent>

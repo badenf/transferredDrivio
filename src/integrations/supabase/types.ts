@@ -346,6 +346,42 @@ export type Database = {
         }
         Relationships: []
       }
+      waiting_list: {
+        Row: {
+          created_at: string
+          id: string
+          instructor_id: string
+          learner_id: string
+          message: string | null
+          notified_at: string | null
+          preferred_date: string
+          preferred_time: string
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          instructor_id: string
+          learner_id: string
+          message?: string | null
+          notified_at?: string | null
+          preferred_date: string
+          preferred_time: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          instructor_id?: string
+          learner_id?: string
+          message?: string | null
+          notified_at?: string | null
+          preferred_date?: string
+          preferred_time?: string
+          status?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

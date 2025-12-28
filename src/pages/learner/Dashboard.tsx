@@ -200,20 +200,37 @@ export default function LearnerDashboard() {
 
   const fetchBookings = async () => {
     try {
+      // Fetch bookings without nested profile query (no FK between instructor_profiles and profiles)
       const { data: bookingsData, error: bookingsError } = await supabase
         .from('bookings')
         .select(`
           *,
           instructor:instructor_profiles!bookings_instructor_id_fkey(
             id,
-            user_id,
-            profile:profiles!instructor_profiles_user_id_fkey(full_name)
+            user_id
           )
         `)
         .eq('learner_id', user!.id)
         .order('booking_date', { ascending: false });
 
       if (bookingsError) throw bookingsError;
+
+      // Get unique instructor user_ids to fetch their profiles
+      const instructorUserIds = [...new Set(
+        (bookingsData || [])
+          .map(b => Array.isArray(b.instructor) ? b.instructor[0]?.user_id : b.instructor?.user_id)
+          .filter(Boolean)
+      )];
+
+      // Fetch instructor profiles separately
+      const { data: profilesData } = await supabase
+        .from('profiles')
+        .select('user_id, full_name')
+        .in('user_id', instructorUserIds);
+
+      const profilesMap = new Map(
+        (profilesData || []).map(p => [p.user_id, p])
+      );
 
       // Check which bookings have reviews
       const { data: reviews } = await supabase
@@ -223,25 +240,20 @@ export default function LearnerDashboard() {
 
       const reviewedBookingIds = new Set(reviews?.map((r) => r.booking_id) || []);
 
-      const formattedBookings = (bookingsData || []).map((booking) => ({
-        ...booking,
-        instructor: Array.isArray(booking.instructor)
-          ? {
-              ...booking.instructor[0],
-              profile: Array.isArray(booking.instructor[0]?.profile)
-                ? booking.instructor[0].profile[0]
-                : booking.instructor[0]?.profile,
-            }
-          : booking.instructor
-          ? {
-              ...booking.instructor,
-              profile: Array.isArray(booking.instructor.profile)
-                ? booking.instructor.profile[0]
-                : booking.instructor.profile,
-            }
-          : null,
-        has_review: reviewedBookingIds.has(booking.id),
-      }));
+      const formattedBookings = (bookingsData || []).map((booking) => {
+        const instructor = Array.isArray(booking.instructor) 
+          ? booking.instructor[0] 
+          : booking.instructor;
+        
+        return {
+          ...booking,
+          instructor: instructor ? {
+            ...instructor,
+            profile: profilesMap.get(instructor.user_id) || null,
+          } : null,
+          has_review: reviewedBookingIds.has(booking.id),
+        };
+      });
 
       setBookings(formattedBookings);
     } catch (error) {

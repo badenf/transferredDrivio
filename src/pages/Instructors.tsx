@@ -1,0 +1,329 @@
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { Layout } from '@/components/layout/Layout';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Slider } from '@/components/ui/slider';
+import { Search, MapPin, Star, Car, Filter, X } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+
+interface Instructor {
+  id: string;
+  user_id: string;
+  bio: string | null;
+  hourly_rate: number;
+  transmission_type: string;
+  vehicle_make: string | null;
+  vehicle_model: string | null;
+  years_experience: number | null;
+  areas_covered: string[];
+  certifications: string[] | null;
+  profile: {
+    full_name: string;
+    avatar_url: string | null;
+  } | null;
+  average_rating: number | null;
+  review_count: number;
+}
+
+export default function Instructors() {
+  const [instructors, setInstructors] = useState<Instructor[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchLocation, setSearchLocation] = useState('');
+  const [transmissionFilter, setTransmissionFilter] = useState<string>('all');
+  const [priceRange, setPriceRange] = useState([20, 80]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    fetchInstructors();
+  }, []);
+
+  const fetchInstructors = async () => {
+    try {
+      const { data: instructorData, error } = await supabase
+        .from('instructor_profiles')
+        .select(`
+          *,
+          profile:profiles!instructor_profiles_user_id_fkey(full_name, avatar_url)
+        `)
+        .eq('is_available', true);
+
+      if (error) throw error;
+
+      // Fetch reviews for each instructor
+      const instructorsWithReviews = await Promise.all(
+        (instructorData || []).map(async (instructor) => {
+          const { data: reviews } = await supabase
+            .from('reviews')
+            .select('rating')
+            .eq('instructor_id', instructor.id);
+
+          const reviewCount = reviews?.length || 0;
+          const averageRating = reviewCount > 0
+            ? reviews!.reduce((acc, r) => acc + r.rating, 0) / reviewCount
+            : null;
+
+          return {
+            ...instructor,
+            profile: Array.isArray(instructor.profile) ? instructor.profile[0] : instructor.profile,
+            average_rating: averageRating,
+            review_count: reviewCount,
+          };
+        })
+      );
+
+      setInstructors(instructorsWithReviews);
+    } catch (error) {
+      console.error('Error fetching instructors:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredInstructors = instructors.filter((instructor) => {
+    // Location filter
+    if (searchLocation) {
+      const locationMatch = instructor.areas_covered.some((area) =>
+        area.toLowerCase().includes(searchLocation.toLowerCase())
+      );
+      if (!locationMatch) return false;
+    }
+
+    // Transmission filter
+    if (transmissionFilter !== 'all') {
+      if (instructor.transmission_type !== transmissionFilter && instructor.transmission_type !== 'both') {
+        return false;
+      }
+    }
+
+    // Price filter
+    if (instructor.hourly_rate < priceRange[0] || instructor.hourly_rate > priceRange[1]) {
+      return false;
+    }
+
+    return true;
+  });
+
+  const FilterContent = () => (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <label className="text-sm font-medium">Transmission Type</label>
+        <Select value={transmissionFilter} onValueChange={setTransmissionFilter}>
+          <SelectTrigger>
+            <SelectValue placeholder="All types" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All types</SelectItem>
+            <SelectItem value="manual">Manual</SelectItem>
+            <SelectItem value="automatic">Automatic</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="space-y-2">
+        <label className="text-sm font-medium">
+          Price Range: £{priceRange[0]} - £{priceRange[1]}/hr
+        </label>
+        <Slider
+          value={priceRange}
+          onValueChange={setPriceRange}
+          min={15}
+          max={100}
+          step={5}
+          className="mt-2"
+        />
+      </div>
+
+      <Button
+        variant="outline"
+        className="w-full"
+        onClick={() => {
+          setTransmissionFilter('all');
+          setPriceRange([20, 80]);
+          setSearchLocation('');
+        }}
+      >
+        <X className="mr-2 h-4 w-4" />
+        Clear Filters
+      </Button>
+    </div>
+  );
+
+  return (
+    <Layout>
+      <div className="bg-muted/30 py-8">
+        <div className="container mx-auto px-4">
+          <h1 className="mb-2 text-3xl font-bold">Find Your Instructor</h1>
+          <p className="text-muted-foreground">
+            Discover qualified driving instructors in your area
+          </p>
+
+          {/* Search Bar */}
+          <div className="mt-6 flex flex-col gap-4 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Search by town or city..."
+                value={searchLocation}
+                onChange={(e) => setSearchLocation(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+            
+            {/* Desktop Filters */}
+            <div className="hidden gap-4 lg:flex">
+              <Select value={transmissionFilter} onValueChange={setTransmissionFilter}>
+                <SelectTrigger className="w-40">
+                  <SelectValue placeholder="Transmission" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All types</SelectItem>
+                  <SelectItem value="manual">Manual</SelectItem>
+                  <SelectItem value="automatic">Automatic</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Mobile Filter Button */}
+            <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+              <SheetTrigger asChild>
+                <Button variant="outline" className="lg:hidden">
+                  <Filter className="mr-2 h-4 w-4" />
+                  Filters
+                </Button>
+              </SheetTrigger>
+              <SheetContent>
+                <SheetHeader>
+                  <SheetTitle>Filters</SheetTitle>
+                </SheetHeader>
+                <div className="mt-6">
+                  <FilterContent />
+                </div>
+              </SheetContent>
+            </Sheet>
+          </div>
+        </div>
+      </div>
+
+      <div className="container mx-auto px-4 py-8">
+        <div className="grid gap-8 lg:grid-cols-4">
+          {/* Desktop Sidebar Filters */}
+          <div className="hidden lg:block">
+            <Card>
+              <CardContent className="p-6">
+                <h3 className="mb-4 font-heading font-semibold">Filters</h3>
+                <FilterContent />
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Results */}
+          <div className="lg:col-span-3">
+            <div className="mb-4 flex items-center justify-between">
+              <p className="text-sm text-muted-foreground">
+                {filteredInstructors.length} instructor{filteredInstructors.length !== 1 ? 's' : ''} found
+              </p>
+            </div>
+
+            {loading ? (
+              <div className="flex items-center justify-center py-12">
+                <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+              </div>
+            ) : filteredInstructors.length === 0 ? (
+              <Card className="py-12 text-center">
+                <CardContent>
+                  <p className="text-muted-foreground">
+                    No instructors found matching your criteria.
+                  </p>
+                  <Button
+                    variant="link"
+                    onClick={() => {
+                      setTransmissionFilter('all');
+                      setPriceRange([20, 80]);
+                      setSearchLocation('');
+                    }}
+                  >
+                    Clear all filters
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {filteredInstructors.map((instructor) => (
+                  <Link key={instructor.id} to={`/instructor/${instructor.id}`}>
+                    <Card className="h-full transition-all hover:shadow-card">
+                      <CardContent className="p-6">
+                        <div className="mb-4 flex items-start gap-4">
+                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                            {instructor.profile?.avatar_url ? (
+                              <img
+                                src={instructor.profile.avatar_url}
+                                alt={instructor.profile.full_name}
+                                className="h-full w-full rounded-full object-cover"
+                              />
+                            ) : (
+                              <span className="text-xl font-bold">
+                                {instructor.profile?.full_name?.charAt(0) || 'I'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h3 className="truncate font-heading font-semibold">
+                              {instructor.profile?.full_name || 'Instructor'}
+                            </h3>
+                            <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                              <Star className="h-4 w-4 fill-warning text-warning" />
+                              <span>
+                                {instructor.average_rating
+                                  ? instructor.average_rating.toFixed(1)
+                                  : 'New'}
+                              </span>
+                              <span>({instructor.review_count} reviews)</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mb-4 flex flex-wrap gap-2">
+                          <Badge variant="secondary" className="capitalize">
+                            <Car className="mr-1 h-3 w-3" />
+                            {instructor.transmission_type}
+                          </Badge>
+                          {instructor.years_experience && instructor.years_experience > 0 && (
+                            <Badge variant="outline">
+                              {instructor.years_experience} yrs exp
+                            </Badge>
+                          )}
+                        </div>
+
+                        {instructor.areas_covered.length > 0 && (
+                          <div className="mb-4 flex items-start gap-1 text-sm text-muted-foreground">
+                            <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
+                            <span className="line-clamp-1">
+                              {instructor.areas_covered.slice(0, 3).join(', ')}
+                              {instructor.areas_covered.length > 3 && '...'}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between border-t border-border pt-4">
+                          <div className="font-heading text-lg font-bold text-primary">
+                            £{Number(instructor.hourly_rate).toFixed(0)}/hr
+                          </div>
+                          <Button size="sm">View Profile</Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </Layout>
+  );
+}

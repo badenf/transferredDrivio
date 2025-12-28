@@ -1,0 +1,563 @@
+import { useState, useEffect } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { Layout } from '@/components/layout/Layout';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Calendar } from '@/components/ui/calendar';
+import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
+import { toast } from 'sonner';
+import { format, addDays, isSameDay, parseISO } from 'date-fns';
+import { cn } from '@/lib/utils';
+
+interface InstructorData {
+  id: string;
+  user_id: string;
+  bio: string | null;
+  hourly_rate: number;
+  transmission_type: string;
+  vehicle_make: string | null;
+  vehicle_model: string | null;
+  vehicle_year: number | null;
+  years_experience: number | null;
+  areas_covered: string[];
+  certifications: string[] | null;
+  profile: {
+    full_name: string;
+    avatar_url: string | null;
+    phone: string | null;
+  } | null;
+}
+
+interface Review {
+  id: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+  learner: {
+    full_name: string;
+  } | null;
+}
+
+interface AvailabilitySlot {
+  id: string;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+}
+
+interface BlockedDate {
+  blocked_date: string;
+}
+
+interface TimeSlot {
+  start: string;
+  end: string;
+  available: boolean;
+}
+
+export default function InstructorProfile() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { user, userRole } = useAuth();
+
+  const [instructor, setInstructor] = useState<InstructorData | null>(null);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [availability, setAvailability] = useState<AvailabilitySlot[]>([]);
+  const [blockedDates, setBlockedDates] = useState<BlockedDate[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>();
+  const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
+  const [bookingMessage, setBookingMessage] = useState('');
+  const [bookingDialogOpen, setBookingDialogOpen] = useState(false);
+  const [isBooking, setIsBooking] = useState(false);
+
+  useEffect(() => {
+    if (id) {
+      fetchInstructorData();
+    }
+  }, [id]);
+
+  const fetchInstructorData = async () => {
+    try {
+      // Fetch instructor profile
+      const { data: instructorData, error: instructorError } = await supabase
+        .from('instructor_profiles')
+        .select(`
+          *,
+          profile:profiles!instructor_profiles_user_id_fkey(full_name, avatar_url, phone)
+        `)
+        .eq('id', id)
+        .single();
+
+      if (instructorError) throw instructorError;
+
+      const formattedInstructor = {
+        ...instructorData,
+        profile: Array.isArray(instructorData.profile) 
+          ? instructorData.profile[0] 
+          : instructorData.profile,
+      };
+
+      setInstructor(formattedInstructor);
+
+      // Fetch reviews
+      const { data: reviewsData } = await supabase
+        .from('reviews')
+        .select(`
+          *,
+          learner:profiles!reviews_learner_id_fkey(full_name)
+        `)
+        .eq('instructor_id', id)
+        .order('created_at', { ascending: false });
+
+      const formattedReviews = (reviewsData || []).map(review => ({
+        ...review,
+        learner: Array.isArray(review.learner) ? review.learner[0] : review.learner,
+      }));
+
+      setReviews(formattedReviews);
+
+      // Fetch availability
+      const { data: availabilityData } = await supabase
+        .from('availability_slots')
+        .select('*')
+        .eq('instructor_id', id)
+        .eq('is_recurring', true);
+
+      setAvailability(availabilityData || []);
+
+      // Fetch blocked dates
+      const { data: blockedData } = await supabase
+        .from('blocked_dates')
+        .select('blocked_date')
+        .eq('instructor_id', id);
+
+      setBlockedDates(blockedData || []);
+    } catch (error) {
+      console.error('Error fetching instructor:', error);
+      toast.error('Failed to load instructor profile');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getAverageRating = () => {
+    if (reviews.length === 0) return null;
+    return reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length;
+  };
+
+  const getAvailableSlotsForDate = (date: Date): TimeSlot[] => {
+    const dayOfWeek = date.getDay();
+    const daySlots = availability.filter((s) => s.day_of_week === dayOfWeek);
+
+    if (daySlots.length === 0) return [];
+
+    // Generate hourly slots from availability
+    const slots: TimeSlot[] = [];
+    daySlots.forEach((slot) => {
+      const startHour = parseInt(slot.start_time.split(':')[0]);
+      const endHour = parseInt(slot.end_time.split(':')[0]);
+
+      for (let hour = startHour; hour < endHour; hour++) {
+        slots.push({
+          start: `${hour.toString().padStart(2, '0')}:00`,
+          end: `${(hour + 1).toString().padStart(2, '0')}:00`,
+          available: true,
+        });
+      }
+    });
+
+    return slots;
+  };
+
+  const isDateBlocked = (date: Date) => {
+    return blockedDates.some((bd) => {
+      const blockedDate = parseISO(bd.blocked_date);
+      return isSameDay(date, blockedDate);
+    });
+  };
+
+  const handleBooking = async () => {
+    if (!user || !selectedDate || !selectedSlot || !instructor) return;
+
+    if (userRole !== 'learner') {
+      toast.error('Only learners can book lessons');
+      return;
+    }
+
+    setIsBooking(true);
+
+    try {
+      const { error } = await supabase.from('bookings').insert({
+        instructor_id: instructor.id,
+        learner_id: user.id,
+        booking_date: format(selectedDate, 'yyyy-MM-dd'),
+        start_time: selectedSlot.start,
+        end_time: selectedSlot.end,
+        total_price: instructor.hourly_rate,
+        learner_message: bookingMessage || null,
+      });
+
+      if (error) throw error;
+
+      toast.success('Booking request sent! The instructor will review your request.');
+      setBookingDialogOpen(false);
+      setSelectedDate(undefined);
+      setSelectedSlot(null);
+      setBookingMessage('');
+    } catch (error) {
+      console.error('Error creating booking:', error);
+      toast.error('Failed to create booking. Please try again.');
+    } finally {
+      setIsBooking(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <Layout>
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      </Layout>
+    );
+  }
+
+  if (!instructor) {
+    return (
+      <Layout>
+        <div className="container mx-auto px-4 py-12 text-center">
+          <h1 className="mb-4 text-2xl font-bold">Instructor Not Found</h1>
+          <p className="mb-6 text-muted-foreground">
+            The instructor you're looking for doesn't exist or has been removed.
+          </p>
+          <Button asChild>
+            <Link to="/instructors">Browse Instructors</Link>
+          </Button>
+        </div>
+      </Layout>
+    );
+  }
+
+  const averageRating = getAverageRating();
+
+  return (
+    <Layout>
+      <div className="container mx-auto px-4 py-8">
+        <Button
+          variant="ghost"
+          className="mb-6"
+          onClick={() => navigate(-1)}
+        >
+          <ChevronLeft className="mr-2 h-4 w-4" />
+          Back
+        </Button>
+
+        <div className="grid gap-8 lg:grid-cols-3">
+          {/* Main Content */}
+          <div className="lg:col-span-2">
+            {/* Profile Header */}
+            <Card className="mb-6">
+              <CardContent className="p-6">
+                <div className="flex flex-col gap-6 sm:flex-row">
+                  <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                    {instructor.profile?.avatar_url ? (
+                      <img
+                        src={instructor.profile.avatar_url}
+                        alt={instructor.profile.full_name}
+                        className="h-full w-full rounded-2xl object-cover"
+                      />
+                    ) : (
+                      <span className="text-4xl font-bold">
+                        {instructor.profile?.full_name?.charAt(0) || 'I'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex-1">
+                    <h1 className="mb-2 text-2xl font-bold">
+                      {instructor.profile?.full_name || 'Instructor'}
+                    </h1>
+                    <div className="mb-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+                      <div className="flex items-center gap-1">
+                        <Star className="h-4 w-4 fill-warning text-warning" />
+                        <span className="font-medium text-foreground">
+                          {averageRating ? averageRating.toFixed(1) : 'New'}
+                        </span>
+                        <span>({reviews.length} reviews)</span>
+                      </div>
+                      {instructor.years_experience && (
+                        <div className="flex items-center gap-1">
+                          <Clock className="h-4 w-4" />
+                          {instructor.years_experience} years experience
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Badge variant="secondary" className="capitalize">
+                        <Car className="mr-1 h-3 w-3" />
+                        {instructor.transmission_type}
+                      </Badge>
+                      {instructor.vehicle_make && instructor.vehicle_model && (
+                        <Badge variant="outline">
+                          {instructor.vehicle_make} {instructor.vehicle_model}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Tabs */}
+            <Tabs defaultValue="about">
+              <TabsList className="w-full justify-start">
+                <TabsTrigger value="about">About</TabsTrigger>
+                <TabsTrigger value="reviews">Reviews ({reviews.length})</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="about" className="mt-6">
+                <div className="space-y-6">
+                  {instructor.bio && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-lg">About Me</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-muted-foreground">{instructor.bio}</p>
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  {instructor.areas_covered.length > 0 && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-lg">Areas Covered</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="flex flex-wrap gap-2">
+                          {instructor.areas_covered.map((area, index) => (
+                            <Badge key={index} variant="outline">
+                              <MapPin className="mr-1 h-3 w-3" />
+                              {area}
+                            </Badge>
+                          ))}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  {instructor.certifications && instructor.certifications.length > 0 && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-lg">Qualifications</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="flex flex-wrap gap-2">
+                          {instructor.certifications.map((cert, index) => (
+                            <Badge key={index} variant="secondary">
+                              <Award className="mr-1 h-3 w-3" />
+                              {cert}
+                            </Badge>
+                          ))}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )}
+                </div>
+              </TabsContent>
+
+              <TabsContent value="reviews" className="mt-6">
+                {reviews.length === 0 ? (
+                  <Card>
+                    <CardContent className="py-12 text-center">
+                      <p className="text-muted-foreground">No reviews yet</p>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <div className="space-y-4">
+                    {reviews.map((review) => (
+                      <Card key={review.id}>
+                        <CardContent className="p-4">
+                          <div className="mb-2 flex items-center justify-between">
+                            <span className="font-medium">
+                              {review.learner?.full_name || 'Anonymous'}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {Array.from({ length: 5 }).map((_, i) => (
+                                <Star
+                                  key={i}
+                                  className={cn(
+                                    'h-4 w-4',
+                                    i < review.rating
+                                      ? 'fill-warning text-warning'
+                                      : 'text-muted-foreground/30'
+                                  )}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                          {review.comment && (
+                            <p className="text-sm text-muted-foreground">{review.comment}</p>
+                          )}
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {format(new Date(review.created_at), 'MMM d, yyyy')}
+                          </p>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </TabsContent>
+            </Tabs>
+          </div>
+
+          {/* Sidebar - Booking */}
+          <div>
+            <Card className="sticky top-24">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-2xl font-bold text-primary">
+                    £{Number(instructor.hourly_rate).toFixed(0)}
+                    <span className="text-base font-normal text-muted-foreground">/hour</span>
+                  </CardTitle>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <h4 className="mb-2 font-medium">Select a Date</h4>
+                  <Calendar
+                    mode="single"
+                    selected={selectedDate}
+                    onSelect={setSelectedDate}
+                    disabled={(date) =>
+                      date < new Date() ||
+                      date > addDays(new Date(), 60) ||
+                      isDateBlocked(date) ||
+                      getAvailableSlotsForDate(date).length === 0
+                    }
+                    className="rounded-md border pointer-events-auto"
+                  />
+                </div>
+
+                {selectedDate && (
+                  <div>
+                    <h4 className="mb-2 font-medium">Available Times</h4>
+                    <div className="grid grid-cols-2 gap-2">
+                      {getAvailableSlotsForDate(selectedDate).map((slot, index) => (
+                        <Button
+                          key={index}
+                          variant={selectedSlot === slot ? 'default' : 'outline'}
+                          size="sm"
+                          onClick={() => setSelectedSlot(slot)}
+                          className="w-full"
+                        >
+                          {slot.start}
+                        </Button>
+                      ))}
+                    </div>
+                    {getAvailableSlotsForDate(selectedDate).length === 0 && (
+                      <p className="text-sm text-muted-foreground">
+                        No available slots for this date
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <Dialog open={bookingDialogOpen} onOpenChange={setBookingDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button
+                      className="w-full"
+                      disabled={!selectedDate || !selectedSlot || !user}
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {!user ? 'Sign in to Book' : 'Request Booking'}
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Confirm Booking Request</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                      <div className="rounded-lg bg-muted p-4">
+                        <div className="grid grid-cols-2 gap-4 text-sm">
+                          <div>
+                            <p className="text-muted-foreground">Date</p>
+                            <p className="font-medium">
+                              {selectedDate && format(selectedDate, 'EEEE, MMM d, yyyy')}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-muted-foreground">Time</p>
+                            <p className="font-medium">
+                              {selectedSlot?.start} - {selectedSlot?.end}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-muted-foreground">Instructor</p>
+                            <p className="font-medium">{instructor.profile?.full_name}</p>
+                          </div>
+                          <div>
+                            <p className="text-muted-foreground">Price</p>
+                            <p className="font-medium">£{Number(instructor.hourly_rate).toFixed(0)}</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="mb-2 block text-sm font-medium">
+                          Message to instructor (optional)
+                        </label>
+                        <Textarea
+                          value={bookingMessage}
+                          onChange={(e) => setBookingMessage(e.target.value)}
+                          placeholder="Introduce yourself or ask any questions..."
+                          rows={3}
+                        />
+                      </div>
+
+                      <Button
+                        className="w-full"
+                        onClick={handleBooking}
+                        disabled={isBooking}
+                      >
+                        {isBooking ? 'Sending Request...' : 'Send Booking Request'}
+                      </Button>
+
+                      <p className="text-center text-xs text-muted-foreground">
+                        The instructor will review and approve your request.
+                        Payment will be collected after approval.
+                      </p>
+                    </div>
+                  </DialogContent>
+                </Dialog>
+
+                {!user && (
+                  <p className="text-center text-sm text-muted-foreground">
+                    <Link to="/auth" className="text-primary hover:underline">
+                      Sign in
+                    </Link>{' '}
+                    to book a lesson
+                  </p>
+                )}
+
+                <Button variant="outline" className="w-full" asChild>
+                  <Link to={user ? '/messages' : '/auth'}>
+                    <MessageSquare className="mr-2 h-4 w-4" />
+                    Message Instructor
+                  </Link>
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    </Layout>
+  );
+}

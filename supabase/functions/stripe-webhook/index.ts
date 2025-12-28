@@ -1,0 +1,139 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import Stripe from "https://esm.sh/stripe@14.21.0";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") || "", {
+      apiVersion: "2023-10-16",
+    });
+
+    const body = await req.text();
+    const signature = req.headers.get("stripe-signature");
+
+    let event: Stripe.Event;
+
+    // Verify webhook signature if webhook secret is set
+    const webhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
+    if (webhookSecret && signature) {
+      try {
+        event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
+      } catch (err) {
+        console.error("Webhook signature verification failed:", err);
+        return new Response(JSON.stringify({ error: "Invalid signature" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    } else {
+      event = JSON.parse(body);
+    }
+
+    console.log("Webhook event received:", event.type);
+
+    const supabaseClient = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+    );
+
+    switch (event.type) {
+      case "payment_intent.succeeded": {
+        const paymentIntent = event.data.object as Stripe.PaymentIntent;
+        console.log("Payment succeeded:", paymentIntent.id);
+
+        const bookingId = paymentIntent.metadata.booking_id;
+        if (bookingId) {
+          // Update booking payment status
+          await supabaseClient
+            .from("bookings")
+            .update({
+              stripe_payment_intent_id: paymentIntent.id,
+              paid_at: new Date().toISOString(),
+              status: "approved",
+            })
+            .eq("id", bookingId);
+
+          // Update transaction status
+          await supabaseClient
+            .from("transactions")
+            .update({
+              status: "paid",
+              paid_at: new Date().toISOString(),
+            })
+            .eq("stripe_payment_intent_id", paymentIntent.id);
+
+          console.log("Booking and transaction updated for:", bookingId);
+        }
+        break;
+      }
+
+      case "payment_intent.payment_failed": {
+        const paymentIntent = event.data.object as Stripe.PaymentIntent;
+        console.log("Payment failed:", paymentIntent.id);
+
+        // Update transaction status
+        await supabaseClient
+          .from("transactions")
+          .update({ status: "failed" })
+          .eq("stripe_payment_intent_id", paymentIntent.id);
+        break;
+      }
+
+      case "account.updated": {
+        const account = event.data.object as Stripe.Account;
+        console.log("Connect account updated:", account.id);
+
+        // Check if account is fully onboarded
+        if (account.details_submitted && account.charges_enabled) {
+          await supabaseClient
+            .from("instructor_profiles")
+            .update({ stripe_connect_onboarded: true })
+            .eq("stripe_connect_account_id", account.id);
+
+          console.log("Instructor onboarding complete for:", account.id);
+        }
+        break;
+      }
+
+      case "transfer.created": {
+        const transfer = event.data.object as Stripe.Transfer;
+        console.log("Transfer created:", transfer.id);
+
+        // Update transaction with transfer ID
+        if (transfer.source_transaction) {
+          await supabaseClient
+            .from("transactions")
+            .update({
+              stripe_transfer_id: transfer.id,
+              transferred_at: new Date().toISOString(),
+            })
+            .eq("stripe_payment_intent_id", transfer.source_transaction);
+        }
+        break;
+      }
+
+      default:
+        console.log("Unhandled event type:", event.type);
+    }
+
+    return new Response(JSON.stringify({ received: true }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (error: unknown) {
+    console.error("Webhook error:", error);
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return new Response(JSON.stringify({ error: message }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});

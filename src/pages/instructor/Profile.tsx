@@ -273,22 +273,11 @@ export default function InstructorProfileEdit() {
           Back to Dashboard
         </Button>
 
-        <div className="mb-8 flex items-start justify-between">
-          <div>
-            <h1 className="text-3xl font-bold">Edit Your Profile</h1>
-            <p className="text-muted-foreground">
-              Keep your profile up to date to attract more learners
-            </p>
-          </div>
-          {instructorProfileId && (
-            <Button
-              variant="outline"
-              onClick={() => window.open(`/instructor/${instructorProfileId}`, '_blank')}
-            >
-              <Eye className="mr-2 h-4 w-4" />
-              Preview Listing
-            </Button>
-          )}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold">Edit Your Profile</h1>
+          <p className="text-muted-foreground">
+            Keep your profile up to date to attract more learners
+          </p>
         </div>
 
         <div className="space-y-6">
@@ -619,6 +608,15 @@ export default function InstructorProfileEdit() {
 
           {/* Save Button */}
           <div className="flex justify-end gap-4">
+            {instructorProfileId && (
+              <Button
+                variant="outline"
+                onClick={() => window.open(`/instructor/${instructorProfileId}`, '_blank')}
+              >
+                <Eye className="mr-2 h-4 w-4" />
+                Preview Listing
+              </Button>
+            )}
             <Button variant="outline" onClick={() => navigate(-1)}>
               Cancel
             </Button>

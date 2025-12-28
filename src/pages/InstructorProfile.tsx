@@ -668,6 +668,14 @@ export default function InstructorProfile() {
                     <span className="text-base font-normal text-muted-foreground">/hour</span>
                   </CardTitle>
                 </div>
+                {user && userRole === 'learner' && (
+                  <Button variant="outline" className="w-full" asChild>
+                    <Link to={`/messages?recipient=${instructor.user_id}`}>
+                      <MessageSquare className="mr-2 h-4 w-4" />
+                      Message Instructor
+                    </Link>
+                  </Button>
+                )}
               </CardHeader>
               <CardContent className="space-y-4">
                 {availability.length === 0 ? (

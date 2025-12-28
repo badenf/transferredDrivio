@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays, RefreshCw, Repeat, Bell, DollarSign } from 'lucide-react';
+import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays, RefreshCw, Repeat, Bell, DollarSign, CreditCard } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -29,6 +29,7 @@ interface Booking {
   learner_id: string;
   recurring_group_id: string | null;
   recurrence_type: string | null;
+  paid_at: string | null;
   learner: {
     full_name: string;
     email: string;
@@ -499,6 +500,17 @@ export default function InstructorDashboard() {
                               {booking.learner?.full_name || 'Learner'}
                             </h3>
                             <Badge variant="outline">Pending</Badge>
+                            {booking.paid_at ? (
+                              <Badge variant="outline" className="gap-1 border-green-500 text-green-600">
+                                <CreditCard className="h-3 w-3" />
+                                Paid
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="gap-1 border-orange-500 text-orange-600">
+                                <CreditCard className="h-3 w-3" />
+                                Unpaid
+                              </Badge>
+                            )}
                             {booking.recurring_group_id && (
                               <Badge variant="secondary" className="gap-1">
                                 <Repeat className="h-3 w-3" />
@@ -569,6 +581,17 @@ export default function InstructorDashboard() {
                               {booking.learner?.full_name || 'Learner'}
                             </h3>
                             <Badge className="bg-success">Confirmed</Badge>
+                            {booking.paid_at ? (
+                              <Badge variant="outline" className="gap-1 border-green-500 text-green-600">
+                                <CreditCard className="h-3 w-3" />
+                                Paid
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="gap-1 border-orange-500 text-orange-600">
+                                <CreditCard className="h-3 w-3" />
+                                Unpaid
+                              </Badge>
+                            )}
                             {booking.recurring_group_id && (
                               <Badge variant="secondary" className="gap-1">
                                 <Repeat className="h-3 w-3" />

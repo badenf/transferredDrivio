@@ -2,13 +2,42 @@ import { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
+interface ConnectStatus {
+  isOnboarded: boolean;
+  hasAccount: boolean;
+  detailsSubmitted?: boolean;
+  chargesEnabled?: boolean;
+}
+
 export function useStripeConnect() {
   const [loading, setLoading] = useState(false);
+
+  const checkConnectStatus = async (): Promise<ConnectStatus | null> => {
+    try {
+      await supabase.auth.refreshSession();
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      
+      if (sessionError || !session) {
+        return null;
+      }
+
+      const { data, error } = await supabase.functions.invoke('check-connect-status', {
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+      });
+
+      if (error) throw error;
+      return data as ConnectStatus;
+    } catch (error) {
+      console.error('Error checking Connect status:', error);
+      return null;
+    }
+  };
 
   const createConnectAccount = async (): Promise<string | null> => {
     setLoading(true);
     try {
-      // Refresh and get the updated session
       await supabase.auth.refreshSession();
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
       
@@ -17,7 +46,6 @@ export function useStripeConnect() {
         return null;
       }
 
-      // Explicitly pass the access token in headers
       const { data, error } = await supabase.functions.invoke('create-connect-account', {
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -38,7 +66,6 @@ export function useStripeConnect() {
   const getConnectDashboardLink = async (): Promise<string | null> => {
     setLoading(true);
     try {
-      // Refresh and get the updated session
       await supabase.auth.refreshSession();
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
       
@@ -47,7 +74,6 @@ export function useStripeConnect() {
         return null;
       }
 
-      // Explicitly pass the access token in headers
       const { data, error } = await supabase.functions.invoke('get-connect-dashboard-link', {
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -67,6 +93,7 @@ export function useStripeConnect() {
 
   return {
     loading,
+    checkConnectStatus,
     createConnectAccount,
     getConnectDashboardLink,
   };

@@ -10,12 +10,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft, Repeat, Bell, Heart } from 'lucide-react';
+import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft, Repeat, Bell, Heart, CreditCard, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { useCheckout } from '@/hooks/useCheckout';
 import { toast } from 'sonner';
 import { format, addDays, addWeeks, isSameDay, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { CancellationPolicy } from '@/components/payments/CancellationPolicy';
 
 interface InstructorData {
   id: string;
@@ -74,6 +76,7 @@ export default function InstructorProfile() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user, userRole } = useAuth();
+  const { loading: checkoutLoading, redirectToCheckout } = useCheckout();
 
   const [instructor, setInstructor] = useState<InstructorData | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -352,6 +355,9 @@ export default function InstructorProfile() {
     setIsBooking(true);
 
     try {
+      let bookingIds: string[] = [];
+      let totalAmount = 0;
+
       if (isRecurring) {
         // Check availability for all recurring dates
         if (!isRecurringSlotAvailable(selectedDate, selectedSlot)) {
@@ -362,7 +368,7 @@ export default function InstructorProfile() {
 
         // Create recurring bookings
         const recurringGroupId = crypto.randomUUID();
-        const bookings = getRecurringDates().map((date) => ({
+        const bookingsData = getRecurringDates().map((date) => ({
           instructor_id: instructor.id,
           learner_id: user.id,
           booking_date: format(date, 'yyyy-MM-dd'),
@@ -372,39 +378,54 @@ export default function InstructorProfile() {
           learner_message: bookingMessage || null,
           recurring_group_id: recurringGroupId,
           recurrence_type: recurrenceType,
+          status: 'pending' as const,
         }));
 
-        const { error } = await supabase.from('bookings').insert(bookings);
+        const { data: createdBookings, error } = await supabase
+          .from('bookings')
+          .insert(bookingsData)
+          .select('id');
+        
         if (error) throw error;
-
-        toast.success(`${recurrenceWeeks} recurring lessons booked! The instructor will review your requests.`);
+        
+        bookingIds = createdBookings?.map(b => b.id) || [];
+        totalAmount = instructor.hourly_rate * recurrenceWeeks;
       } else {
         // Single booking
-        const { error } = await supabase.from('bookings').insert({
-          instructor_id: instructor.id,
-          learner_id: user.id,
-          booking_date: format(selectedDate, 'yyyy-MM-dd'),
-          start_time: selectedSlot.start,
-          end_time: selectedSlot.end,
-          total_price: instructor.hourly_rate,
-          learner_message: bookingMessage || null,
-        });
+        const { data: createdBooking, error } = await supabase
+          .from('bookings')
+          .insert({
+            instructor_id: instructor.id,
+            learner_id: user.id,
+            booking_date: format(selectedDate, 'yyyy-MM-dd'),
+            start_time: selectedSlot.start,
+            end_time: selectedSlot.end,
+            total_price: instructor.hourly_rate,
+            learner_message: bookingMessage || null,
+            status: 'pending' as const,
+          })
+          .select('id')
+          .single();
 
         if (error) throw error;
-
-        toast.success('Booking request sent! The instructor will review your request.');
+        
+        bookingIds = [createdBooking.id];
+        totalAmount = instructor.hourly_rate;
       }
 
-      setBookingDialogOpen(false);
-      setSelectedDate(undefined);
-      setSelectedSlot(null);
-      setBookingMessage('');
-      setIsRecurring(false);
-      setRecurrenceWeeks(4);
+      // Redirect to Stripe Checkout
+      toast.info('Redirecting to payment...');
+      await redirectToCheckout(
+        bookingIds,
+        instructor.id,
+        totalAmount,
+        instructor.profile?.full_name || 'Instructor'
+      );
+
+      // Note: The dialog will close and state will reset when user returns from checkout
     } catch (error) {
       console.error('Error creating booking:', error);
       toast.error('Failed to create booking. Please try again.');
-    } finally {
       setIsBooking(false);
     }
   };
@@ -897,19 +918,28 @@ export default function InstructorProfile() {
                       <Button
                         className="w-full"
                         onClick={handleBooking}
-                        disabled={isBooking}
+                        disabled={isBooking || checkoutLoading}
                       >
-                        {isBooking 
-                          ? 'Sending Request...' 
-                          : isRecurring 
-                            ? `Book ${recurrenceWeeks} Recurring Lessons`
-                            : 'Send Booking Request'
-                        }
+                        {isBooking || checkoutLoading ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Processing...
+                          </>
+                        ) : (
+                          <>
+                            <CreditCard className="mr-2 h-4 w-4" />
+                            {isRecurring 
+                              ? `Pay £${(Number(instructor.hourly_rate) * recurrenceWeeks).toFixed(0)} & Book`
+                              : `Pay £${Number(instructor.hourly_rate).toFixed(0)} & Book`
+                            }
+                          </>
+                        )}
                       </Button>
 
+                      <CancellationPolicy />
+
                       <p className="text-center text-xs text-muted-foreground">
-                        The instructor will review and approve your request{isRecurring ? 's' : ''}.
-                        Payment will be collected after approval.
+                        Secure payment powered by Stripe. Your booking will be confirmed after payment.
                       </p>
                     </div>
                   </DialogContent>

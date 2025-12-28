@@ -50,17 +50,22 @@ serve(async (req) => {
         const paymentIntent = event.data.object as Stripe.PaymentIntent;
         console.log("Payment succeeded:", paymentIntent.id);
 
-        const bookingId = paymentIntent.metadata.booking_id;
-        if (bookingId) {
-          // Update booking payment status
-          await supabaseClient
-            .from("bookings")
-            .update({
-              stripe_payment_intent_id: paymentIntent.id,
-              paid_at: new Date().toISOString(),
-              status: "approved",
-            })
-            .eq("id", bookingId);
+        // Handle multiple booking IDs (comma-separated)
+        const bookingIdsStr = paymentIntent.metadata.booking_ids || paymentIntent.metadata.booking_id;
+        if (bookingIdsStr) {
+          const bookingIds = bookingIdsStr.split(",").filter(Boolean);
+          
+          // Update all bookings payment status
+          for (const bookingId of bookingIds) {
+            await supabaseClient
+              .from("bookings")
+              .update({
+                stripe_payment_intent_id: paymentIntent.id,
+                paid_at: new Date().toISOString(),
+                status: "approved",
+              })
+              .eq("id", bookingId.trim());
+          }
 
           // Update transaction status
           await supabaseClient
@@ -71,7 +76,32 @@ serve(async (req) => {
             })
             .eq("stripe_payment_intent_id", paymentIntent.id);
 
-          console.log("Booking and transaction updated for:", bookingId);
+          console.log("Bookings and transactions updated for:", bookingIds);
+        }
+        break;
+      }
+
+      case "checkout.session.completed": {
+        const session = event.data.object as Stripe.Checkout.Session;
+        console.log("Checkout session completed:", session.id);
+
+        // Handle checkout completion - update bookings if not already done via payment_intent
+        const bookingIdsStr = session.metadata?.booking_ids;
+        if (bookingIdsStr && session.payment_status === "paid") {
+          const bookingIds = bookingIdsStr.split(",").filter(Boolean);
+          
+          for (const bookingId of bookingIds) {
+            await supabaseClient
+              .from("bookings")
+              .update({
+                paid_at: new Date().toISOString(),
+                status: "approved",
+              })
+              .eq("id", bookingId.trim())
+              .eq("status", "pending"); // Only update if still pending
+          }
+
+          console.log("Checkout completed, bookings updated:", bookingIds);
         }
         break;
       }

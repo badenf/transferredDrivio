@@ -6,6 +6,9 @@ verify_jwt = true
 [functions.create-payment-intent]
 verify_jwt = true
 
+[functions.create-checkout]
+verify_jwt = true
+
 [functions.process-lesson-completion]
 verify_jwt = false
 

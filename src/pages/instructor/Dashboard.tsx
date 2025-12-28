@@ -99,21 +99,29 @@ export default function InstructorDashboard() {
       if (profileError) throw profileError;
       setInstructorProfileId(profile.id);
 
-      // Fetch bookings with learner info
+      // Fetch bookings
       const { data: bookingsData, error: bookingsError } = await supabase
         .from('bookings')
-        .select(`
-          *,
-          learner:profiles!bookings_learner_id_fkey(full_name, email)
-        `)
+        .select('*')
         .eq('instructor_id', profile.id)
         .order('booking_date', { ascending: true });
 
       if (bookingsError) throw bookingsError;
 
+      // Fetch learner profiles separately
+      const learnerIds = [...new Set((bookingsData || []).map(b => b.learner_id))];
+      const { data: learnerProfiles } = await supabase
+        .from('profiles')
+        .select('user_id, full_name, email')
+        .in('user_id', learnerIds);
+
+      const learnerMap = new Map(
+        (learnerProfiles || []).map(p => [p.user_id, { full_name: p.full_name, email: p.email }])
+      );
+
       const formattedBookings = (bookingsData || []).map(booking => ({
         ...booking,
-        learner: Array.isArray(booking.learner) ? booking.learner[0] : booking.learner,
+        learner: learnerMap.get(booking.learner_id) || null,
       }));
 
       setBookings(formattedBookings);

@@ -15,6 +15,7 @@ import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { LessonCalendar } from '@/components/calendar/LessonCalendar';
 import { RescheduleDialog } from '@/components/booking/RescheduleDialog';
+import { CancelBookingDialog } from '@/components/booking/CancelBookingDialog';
 
 interface Booking {
   id: string;
@@ -57,6 +58,10 @@ export default function LearnerDashboard() {
   // Reschedule state
   const [rescheduleDialogOpen, setRescheduleDialogOpen] = useState(false);
   const [selectedBookingForReschedule, setSelectedBookingForReschedule] = useState<Booking | null>(null);
+
+  // Cancel state
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [selectedBookingForCancel, setSelectedBookingForCancel] = useState<Booking | null>(null);
 
   useEffect(() => {
     if (!loading && (!user || userRole !== 'learner')) {
@@ -188,21 +193,9 @@ export default function LearnerDashboard() {
     }
   };
 
-  const handleCancelBooking = async (bookingId: string) => {
-    try {
-      const { error } = await supabase
-        .from('bookings')
-        .update({ status: 'cancelled' })
-        .eq('id', bookingId);
-
-      if (error) throw error;
-
-      toast.success('Booking cancelled');
-      fetchBookings();
-    } catch (error) {
-      console.error('Error cancelling booking:', error);
-      toast.error('Failed to cancel booking');
-    }
+  const openCancelDialog = (booking: Booking) => {
+    setSelectedBookingForCancel(booking);
+    setCancelDialogOpen(true);
   };
 
   const handleSubmitReview = async () => {
@@ -469,7 +462,7 @@ export default function LearnerDashboard() {
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => handleCancelBooking(booking.id)}
+                                onClick={() => openCancelDialog(booking)}
                               >
                                 <X className="mr-1 h-4 w-4" />
                                 Cancel
@@ -619,6 +612,20 @@ export default function LearnerDashboard() {
             instructorId={selectedBookingForReschedule.instructor_id}
             instructorName={selectedBookingForReschedule.instructor?.profile?.full_name || 'Instructor'}
             onReschedule={fetchBookings}
+          />
+        )}
+
+        {/* Cancel Dialog */}
+        {selectedBookingForCancel && (
+          <CancelBookingDialog
+            open={cancelDialogOpen}
+            onOpenChange={(open) => {
+              setCancelDialogOpen(open);
+              if (!open) setSelectedBookingForCancel(null);
+            }}
+            bookingId={selectedBookingForCancel.id}
+            recurringGroupId={selectedBookingForCancel.recurring_group_id}
+            onCancel={fetchBookings}
           />
         )}
       </div>

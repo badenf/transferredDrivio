@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { LessonCalendar } from '@/components/calendar/LessonCalendar';
 import { RescheduleDialog } from '@/components/booking/RescheduleDialog';
+import { CancelBookingDialog } from '@/components/booking/CancelBookingDialog';
 
 interface Booking {
   id: string;
@@ -55,6 +56,10 @@ export default function InstructorDashboard() {
   // Reschedule state
   const [rescheduleDialogOpen, setRescheduleDialogOpen] = useState(false);
   const [selectedBookingForReschedule, setSelectedBookingForReschedule] = useState<Booking | null>(null);
+
+  // Cancel/Decline state
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [selectedBookingForCancel, setSelectedBookingForCancel] = useState<Booking | null>(null);
 
   useEffect(() => {
     if (!loading && (!user || userRole !== 'instructor')) {
@@ -339,7 +344,10 @@ export default function InstructorDashboard() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleBookingAction(booking.id, 'declined')}
+                            onClick={() => {
+                              setSelectedBookingForCancel(booking);
+                              setCancelDialogOpen(true);
+                            }}
                           >
                             <X className="mr-1 h-4 w-4" />
                             Decline
@@ -486,6 +494,20 @@ export default function InstructorDashboard() {
             instructorId={instructorProfileId}
             instructorName="your schedule"
             onReschedule={fetchDashboardData}
+          />
+        )}
+
+        {/* Cancel/Decline Dialog */}
+        {selectedBookingForCancel && (
+          <CancelBookingDialog
+            open={cancelDialogOpen}
+            onOpenChange={(open) => {
+              setCancelDialogOpen(open);
+              if (!open) setSelectedBookingForCancel(null);
+            }}
+            bookingId={selectedBookingForCancel.id}
+            recurringGroupId={selectedBookingForCancel.recurring_group_id}
+            onCancel={fetchDashboardData}
           />
         )}
       </div>

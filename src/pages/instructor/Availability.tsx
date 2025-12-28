@@ -195,7 +195,7 @@ export default function InstructorAvailability() {
   return (
     <Layout showFooter={false}>
       <div className="container mx-auto max-w-4xl px-4 py-8">
-        <Button variant="ghost" className="mb-6" onClick={() => navigate(-1)}>
+        <Button variant="ghost" className="mb-6" onClick={() => navigate('/instructor/dashboard')}>
           <ChevronLeft className="mr-2 h-4 w-4" />
           Back to Dashboard
         </Button>
@@ -351,7 +351,7 @@ export default function InstructorAvailability() {
 
         {/* Save Button */}
         <div className="mt-6 flex justify-end gap-4">
-          <Button variant="outline" onClick={() => navigate(-1)}>
+          <Button variant="outline" onClick={() => navigate('/instructor/dashboard')}>
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={isSaving}>

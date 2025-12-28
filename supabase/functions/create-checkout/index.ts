@@ -124,7 +124,7 @@ serve(async (req) => {
           commission_rate: commissionRate.toString(),
         },
       },
-      success_url: `${origin}/learner/dashboard?payment=success&bookings=${bookingIdsParam}`,
+      success_url: `${origin}/payment-success?booking_ids=${bookingIdsParam}`,
       cancel_url: `${origin}/instructor/${instructorId}?payment=cancelled`,
       metadata: {
         booking_ids: bookingIdsParam,

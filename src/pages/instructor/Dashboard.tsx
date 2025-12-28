@@ -23,6 +23,7 @@ interface Booking {
   total_price: number;
   learner_message: string | null;
   instructor_id: string;
+  learner_id: string;
   recurring_group_id: string | null;
   recurrence_type: string | null;
   learner: {
@@ -517,7 +518,7 @@ export default function InstructorDashboard() {
                         </div>
                         <div className="flex gap-2">
                           <Button variant="outline" size="sm" asChild>
-                            <Link to="/messages">Message</Link>
+                            <Link to={`/messages?recipient=${booking.learner_id}`}>Message</Link>
                           </Button>
                           <Button
                             variant="outline"

@@ -678,7 +678,7 @@ export default function LearnerDashboard() {
                           </p>
                           <div className="flex gap-2">
                             <Button variant="outline" size="sm" asChild>
-                              <Link to="/messages">Message</Link>
+                              <Link to={`/messages?recipient=${booking.instructor?.user_id}`}>Message</Link>
                             </Button>
                             {['pending', 'approved'].includes(booking.status) && (
                               <Button

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,6 +45,7 @@ interface SearchUser {
 export default function Messages() {
   const { user, userRole, loading } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
@@ -61,6 +62,7 @@ export default function Messages() {
   const [isSearching, setIsSearching] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const recipientHandled = useRef(false);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -74,6 +76,51 @@ export default function Messages() {
       subscribeToMessages();
     }
   }, [user]);
+
+  // Handle recipient query parameter
+  useEffect(() => {
+    const recipientId = searchParams.get('recipient');
+    if (recipientId && user && !loadingConversations && !recipientHandled.current) {
+      recipientHandled.current = true;
+      handleRecipientFromUrl(recipientId);
+      // Clear the query param from URL
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, user, loadingConversations]);
+
+  const handleRecipientFromUrl = async (recipientId: string) => {
+    // Check if conversation already exists
+    const existingConv = conversations.find(c => c.other_user_id === recipientId);
+    
+    if (existingConv) {
+      handleSelectConversation(existingConv);
+    } else {
+      // Fetch the recipient's profile to get their name
+      try {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('user_id, full_name')
+          .eq('user_id', recipientId)
+          .maybeSingle();
+
+        if (profile) {
+          // Create a new conversation entry
+          const newConv: Conversation = {
+            id: profile.user_id,
+            other_user_id: profile.user_id,
+            other_user_name: profile.full_name,
+            last_message: '',
+            last_message_time: new Date().toISOString(),
+            unread_count: 0,
+          };
+          setSelectedConversation(newConv);
+          setMessages([]);
+        }
+      } catch (error) {
+        console.error('Error fetching recipient profile:', error);
+      }
+    }
+  };
 
   useEffect(() => {
     scrollToBottom();

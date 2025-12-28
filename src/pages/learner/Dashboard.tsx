@@ -89,6 +89,32 @@ export default function LearnerDashboard() {
     }
   }, [user]);
 
+  // Real-time subscription for bookings
+  useEffect(() => {
+    if (!user) return;
+
+    const channel = supabase
+      .channel('learner-bookings')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'bookings',
+          filter: `learner_id=eq.${user.id}`,
+        },
+        (payload) => {
+          console.log('Booking update received:', payload);
+          fetchBookings();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user]);
+
   const fetchProfile = async () => {
     try {
       const { data } = await supabase

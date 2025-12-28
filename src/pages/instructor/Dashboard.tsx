@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays, RefreshCw, Repeat, Bell } from 'lucide-react';
+import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays, RefreshCw, Repeat, Bell, DollarSign } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -13,6 +13,9 @@ import { format } from 'date-fns';
 import { LessonCalendar } from '@/components/calendar/LessonCalendar';
 import { RescheduleDialog } from '@/components/booking/RescheduleDialog';
 import { CancelBookingDialog } from '@/components/booking/CancelBookingDialog';
+import { StripeConnectCard } from '@/components/payments/StripeConnectCard';
+import { EarningsOverview } from '@/components/payments/EarningsOverview';
+import { usePlatformSettings } from '@/hooks/usePlatformSettings';
 
 interface Booking {
   id: string;
@@ -56,6 +59,7 @@ interface DashboardStats {
 export default function InstructorDashboard() {
   const { user, userRole, loading } = useAuth();
   const navigate = useNavigate();
+  const { settings: platformSettings } = usePlatformSettings();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [stats, setStats] = useState<DashboardStats>({
     totalBookings: 0,
@@ -65,6 +69,10 @@ export default function InstructorDashboard() {
     totalEarnings: 0,
   });
   const [instructorProfileId, setInstructorProfileId] = useState<string | null>(null);
+  const [instructorProfile, setInstructorProfile] = useState<{
+    stripe_connect_onboarded: boolean;
+    completed_lessons_count: number;
+  } | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -157,15 +165,19 @@ export default function InstructorDashboard() {
 
   const fetchDashboardData = async () => {
     try {
-      // Get instructor profile
+      // Get instructor profile with payment fields
       const { data: profile, error: profileError } = await supabase
         .from('instructor_profiles')
-        .select('id')
+        .select('id, stripe_connect_onboarded, completed_lessons_count')
         .eq('user_id', user!.id)
         .single();
 
       if (profileError) throw profileError;
       setInstructorProfileId(profile.id);
+      setInstructorProfile({
+        stripe_connect_onboarded: profile.stripe_connect_onboarded || false,
+        completed_lessons_count: profile.completed_lessons_count || 0,
+      });
 
       // Fetch bookings
       const { data: bookingsData, error: bookingsError } = await supabase
@@ -452,6 +464,10 @@ export default function InstructorDashboard() {
                 </Badge>
               )}
             </TabsTrigger>
+            <TabsTrigger value="earnings">
+              <DollarSign className="mr-2 h-4 w-4" />
+              Earnings
+            </TabsTrigger>
             <TabsTrigger value="past">Past</TabsTrigger>
           </TabsList>
 
@@ -707,6 +723,24 @@ export default function InstructorDashboard() {
                 ))}
               </div>
             )}
+          </TabsContent>
+
+          <TabsContent value="earnings" className="mt-6">
+            <div className="grid gap-6 lg:grid-cols-3">
+              <div className="lg:col-span-1">
+                <StripeConnectCard
+                  isOnboarded={instructorProfile?.stripe_connect_onboarded || false}
+                  completedLessons={instructorProfile?.completed_lessons_count || 0}
+                  freeThreshold={platformSettings.freeThreshold}
+                  onRefresh={fetchDashboardData}
+                />
+              </div>
+              <div className="lg:col-span-2">
+                {instructorProfileId && (
+                  <EarningsOverview instructorId={instructorProfileId} />
+                )}
+              </div>
+            </div>
           </TabsContent>
         </Tabs>
 

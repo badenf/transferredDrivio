@@ -7,13 +7,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { Calendar, Clock, Search, Star, MessageSquare, X, User, Upload, Camera, CalendarDays } from 'lucide-react';
+import { Calendar, Clock, Search, Star, MessageSquare, X, User, Upload, Camera, CalendarDays, RefreshCw } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { LessonCalendar } from '@/components/calendar/LessonCalendar';
+import { RescheduleDialog } from '@/components/booking/RescheduleDialog';
 
 interface Booking {
   id: string;
@@ -50,6 +51,10 @@ export default function LearnerDashboard() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+
+  // Reschedule state
+  const [rescheduleDialogOpen, setRescheduleDialogOpen] = useState(false);
+  const [selectedBookingForReschedule, setSelectedBookingForReschedule] = useState<Booking | null>(null);
 
   useEffect(() => {
     if (!loading && (!user || userRole !== 'learner')) {
@@ -433,6 +438,19 @@ export default function LearnerDashboard() {
                             <Button variant="outline" size="sm" asChild>
                               <Link to="/messages">Message</Link>
                             </Button>
+                            {['pending', 'approved'].includes(booking.status) && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedBookingForReschedule(booking);
+                                  setRescheduleDialogOpen(true);
+                                }}
+                              >
+                                <RefreshCw className="mr-1 h-4 w-4" />
+                                Reschedule
+                              </Button>
+                            )}
                             {booking.status === 'pending' && (
                               <Button
                                 variant="outline"
@@ -568,6 +586,21 @@ export default function LearnerDashboard() {
             )}
           </TabsContent>
         </Tabs>
+
+        {/* Reschedule Dialog */}
+        {selectedBookingForReschedule && (
+          <RescheduleDialog
+            open={rescheduleDialogOpen}
+            onOpenChange={(open) => {
+              setRescheduleDialogOpen(open);
+              if (!open) setSelectedBookingForReschedule(null);
+            }}
+            bookingId={selectedBookingForReschedule.id}
+            instructorId={selectedBookingForReschedule.instructor_id}
+            instructorName={selectedBookingForReschedule.instructor?.profile?.full_name || 'Instructor'}
+            onReschedule={fetchBookings}
+          />
+        )}
       </div>
     </Layout>
   );

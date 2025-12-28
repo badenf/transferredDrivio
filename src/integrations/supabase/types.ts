@@ -98,6 +98,8 @@ export type Database = {
           learner_id: string
           learner_message: string | null
           paid_at: string | null
+          recurrence_type: string | null
+          recurring_group_id: string | null
           start_time: string
           status: Database["public"]["Enums"]["booking_status"]
           stripe_payment_intent_id: string | null
@@ -114,6 +116,8 @@ export type Database = {
           learner_id: string
           learner_message?: string | null
           paid_at?: string | null
+          recurrence_type?: string | null
+          recurring_group_id?: string | null
           start_time: string
           status?: Database["public"]["Enums"]["booking_status"]
           stripe_payment_intent_id?: string | null
@@ -130,6 +134,8 @@ export type Database = {
           learner_id?: string
           learner_message?: string | null
           paid_at?: string | null
+          recurrence_type?: string | null
+          recurring_group_id?: string | null
           start_time?: string
           status?: Database["public"]["Enums"]["booking_status"]
           stripe_payment_intent_id?: string | null

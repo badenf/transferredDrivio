@@ -287,12 +287,17 @@ export default function InstructorDashboard() {
 
   const handleMarkComplete = async (bookingId: string) => {
     try {
-      const { error } = await supabase
-        .from('bookings')
-        .update({ status: 'completed' })
-        .eq('id', bookingId);
+      // Call the edge function to process lesson completion
+      // This updates booking status, transaction status, and instructor stats
+      const { data, error } = await supabase.functions.invoke('process-lesson-completion', {
+        body: { bookingId },
+      });
 
       if (error) throw error;
+
+      if (data?.error) {
+        throw new Error(data.error);
+      }
 
       toast.success('Lesson marked as complete!');
       fetchDashboardData();

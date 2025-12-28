@@ -5,12 +5,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays } from 'lucide-react';
+import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays, RefreshCw } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { LessonCalendar } from '@/components/calendar/LessonCalendar';
+import { RescheduleDialog } from '@/components/booking/RescheduleDialog';
 
 interface Booking {
   id: string;
@@ -20,6 +21,7 @@ interface Booking {
   status: string;
   total_price: number;
   learner_message: string | null;
+  instructor_id: string;
   learner: {
     full_name: string;
     email: string;
@@ -47,6 +49,10 @@ export default function InstructorDashboard() {
   });
   const [instructorProfileId, setInstructorProfileId] = useState<string | null>(null);
   const [loadingData, setLoadingData] = useState(true);
+
+  // Reschedule state
+  const [rescheduleDialogOpen, setRescheduleDialogOpen] = useState(false);
+  const [selectedBookingForReschedule, setSelectedBookingForReschedule] = useState<Booking | null>(null);
 
   useEffect(() => {
     if (!loading && (!user || userRole !== 'instructor')) {
@@ -375,6 +381,17 @@ export default function InstructorDashboard() {
                           <Button variant="outline" size="sm" asChild>
                             <Link to="/messages">Message</Link>
                           </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedBookingForReschedule(booking);
+                              setRescheduleDialogOpen(true);
+                            }}
+                          >
+                            <RefreshCw className="mr-1 h-4 w-4" />
+                            Reschedule
+                          </Button>
                           <Button size="sm" onClick={() => handleMarkComplete(booking.id)}>
                             Mark Complete
                           </Button>
@@ -436,6 +453,21 @@ export default function InstructorDashboard() {
             )}
           </TabsContent>
         </Tabs>
+
+        {/* Reschedule Dialog */}
+        {selectedBookingForReschedule && instructorProfileId && (
+          <RescheduleDialog
+            open={rescheduleDialogOpen}
+            onOpenChange={(open) => {
+              setRescheduleDialogOpen(open);
+              if (!open) setSelectedBookingForReschedule(null);
+            }}
+            bookingId={selectedBookingForReschedule.id}
+            instructorId={instructorProfileId}
+            instructorName="your schedule"
+            onReschedule={fetchDashboardData}
+          />
+        )}
       </div>
     </Layout>
   );

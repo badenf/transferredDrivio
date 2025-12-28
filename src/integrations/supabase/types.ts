@@ -152,9 +152,11 @@ export type Database = {
           bio: string | null
           certifications: string[] | null
           created_at: string
+          gender: string | null
           hourly_rate: number
           id: string
           is_available: boolean | null
+          languages: string[] | null
           transmission_type: Database["public"]["Enums"]["transmission_type"]
           updated_at: string
           user_id: string
@@ -168,9 +170,11 @@ export type Database = {
           bio?: string | null
           certifications?: string[] | null
           created_at?: string
+          gender?: string | null
           hourly_rate?: number
           id?: string
           is_available?: boolean | null
+          languages?: string[] | null
           transmission_type?: Database["public"]["Enums"]["transmission_type"]
           updated_at?: string
           user_id: string
@@ -184,9 +188,11 @@ export type Database = {
           bio?: string | null
           certifications?: string[] | null
           created_at?: string
+          gender?: string | null
           hourly_rate?: number
           id?: string
           is_available?: boolean | null
+          languages?: string[] | null
           transmission_type?: Database["public"]["Enums"]["transmission_type"]
           updated_at?: string
           user_id?: string

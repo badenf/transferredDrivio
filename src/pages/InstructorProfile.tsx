@@ -793,7 +793,7 @@ export default function InstructorProfile() {
                       {!user ? 'Sign in to Book' : 'Request Booking'}
                     </Button>
                   </DialogTrigger>
-                  <DialogContent>
+                  <DialogContent className="max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                       <DialogTitle>Confirm Booking Request</DialogTitle>
                     </DialogHeader>

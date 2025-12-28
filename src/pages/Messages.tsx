@@ -54,6 +54,7 @@ export default function Messages() {
   const [loadingConversations, setLoadingConversations] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [isOtherUserTyping, setIsOtherUserTyping] = useState(false);
 
   // New message dialog state
   const [isNewMessageOpen, setIsNewMessageOpen] = useState(false);
@@ -63,6 +64,8 @@ export default function Messages() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recipientHandled = useRef(false);
+  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const presenceChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -268,9 +271,72 @@ export default function Messages() {
   };
 
   const handleSelectConversation = (conversation: Conversation) => {
+    // Cleanup previous presence channel
+    if (presenceChannelRef.current) {
+      supabase.removeChannel(presenceChannelRef.current);
+    }
+    
     setSelectedConversation(conversation);
+    setIsOtherUserTyping(false);
     fetchMessages(conversation.other_user_id);
+    
+    // Set up presence channel for typing indicators
+    setupTypingPresence(conversation.other_user_id);
   };
+
+  const setupTypingPresence = (otherUserId: string) => {
+    if (!user) return;
+    
+    // Create a unique channel for this conversation pair
+    const conversationKey = [user.id, otherUserId].sort().join('-');
+    const channel = supabase.channel(`typing:${conversationKey}`);
+    
+    channel
+      .on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState();
+        // Check if other user is typing
+        const otherUserPresence = Object.values(state).flat().find(
+          (presence: any) => presence.user_id === otherUserId && presence.is_typing
+        );
+        setIsOtherUserTyping(!!otherUserPresence);
+      })
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await channel.track({ user_id: user.id, is_typing: false });
+        }
+      });
+    
+    presenceChannelRef.current = channel;
+  };
+
+  const handleTyping = () => {
+    if (!presenceChannelRef.current || !user) return;
+    
+    // Update presence to show typing
+    presenceChannelRef.current.track({ user_id: user.id, is_typing: true });
+    
+    // Clear existing timeout
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+    }
+    
+    // Set timeout to stop typing indicator after 2 seconds of no input
+    typingTimeoutRef.current = setTimeout(() => {
+      presenceChannelRef.current?.track({ user_id: user.id, is_typing: false });
+    }, 2000);
+  };
+
+  // Cleanup presence channel on unmount
+  useEffect(() => {
+    return () => {
+      if (presenceChannelRef.current) {
+        supabase.removeChannel(presenceChannelRef.current);
+      }
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const handleSendMessage = async () => {
     if (!newMessage.trim() || !selectedConversation || isSending) return;
@@ -289,6 +355,14 @@ export default function Messages() {
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, optimisticMessage]);
+
+    // Stop typing indicator when message is sent
+    if (presenceChannelRef.current && user) {
+      presenceChannelRef.current.track({ user_id: user.id, is_typing: false });
+    }
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+    }
 
     try {
       const { error } = await supabase.from('messages').insert({
@@ -560,6 +634,18 @@ export default function Messages() {
                             </div>
                           );
                         })}
+                        {/* Typing Indicator */}
+                        {isOtherUserTyping && (
+                          <div className="flex justify-start">
+                            <div className="flex items-center gap-1 rounded-2xl bg-muted px-4 py-2">
+                              <div className="flex gap-1">
+                                <span className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.3s]" />
+                                <span className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.15s]" />
+                                <span className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground/60" />
+                              </div>
+                            </div>
+                          </div>
+                        )}
                         <div ref={messagesEndRef} />
                       </div>
                     )}
@@ -570,7 +656,10 @@ export default function Messages() {
                     <div className="flex gap-2">
                       <Input
                         value={newMessage}
-                        onChange={(e) => setNewMessage(e.target.value)}
+                        onChange={(e) => {
+                          setNewMessage(e.target.value);
+                          handleTyping();
+                        }}
                         placeholder="Type a message..."
                         onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
                         disabled={isSending}

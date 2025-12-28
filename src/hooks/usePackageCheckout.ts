@@ -16,17 +16,11 @@ export function usePackageCheckout() {
   const createPackageCheckout = async (params: PackageCheckoutParams): Promise<string | null> => {
     setLoading(true);
     try {
-      // Refresh session to ensure valid JWT
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError || !session) {
+      // Refresh session to get a fresh JWT
+      const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
+      if (refreshError || !refreshData.session) {
         toast.error('Please sign in to continue');
         return null;
-      }
-
-      // Ensure we have a fresh token
-      const { error: refreshError } = await supabase.auth.refreshSession();
-      if (refreshError) {
-        console.error('Session refresh error:', refreshError);
       }
 
       const { data, error } = await supabase.functions.invoke('create-package-checkout', {

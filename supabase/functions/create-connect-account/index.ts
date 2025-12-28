@@ -13,9 +13,16 @@ serve(async (req) => {
   }
 
   try {
+    // Use anon key for auth verification
     const supabaseClient = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_ANON_KEY") ?? ""
+    );
+
+    // Use service role for database operations (bypasses RLS)
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
     const authHeader = req.headers.get("Authorization")!;
@@ -32,8 +39,8 @@ serve(async (req) => {
 
     console.log("Creating Connect account for user:", user.id);
 
-    // Get instructor profile
-    const { data: profile, error: profileError } = await supabaseClient
+    // Get instructor profile using admin client to bypass RLS
+    const { data: profile, error: profileError } = await supabaseAdmin
       .from("instructor_profiles")
       .select("id, stripe_connect_account_id")
       .eq("user_id", user.id)
@@ -67,15 +74,17 @@ serve(async (req) => {
       });
       accountId = account.id;
 
-      // Save account ID to instructor profile
-      const { error: updateError } = await supabaseClient
+      // Save account ID to instructor profile using admin client
+      const { error: updateError } = await supabaseAdmin
         .from("instructor_profiles")
         .update({ stripe_connect_account_id: accountId })
         .eq("id", profile.id);
 
       if (updateError) {
         console.error("Error updating profile:", updateError);
+        throw new Error("Failed to save Stripe account to profile");
       }
+      console.log("Saved Stripe account ID to profile:", accountId);
     }
 
     // Create account link for onboarding

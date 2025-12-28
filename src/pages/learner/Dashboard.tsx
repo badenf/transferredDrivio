@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { Calendar, Clock, Search, Star, MessageSquare, X, User, Upload, Camera, CalendarDays, RefreshCw } from 'lucide-react';
+import { Calendar, Clock, Search, Star, MessageSquare, X, User, Upload, Camera, CalendarDays, RefreshCw, Repeat } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -24,6 +24,8 @@ interface Booking {
   status: string;
   total_price: number;
   instructor_id: string;
+  recurring_group_id: string | null;
+  recurrence_type: string | null;
   instructor: {
     id: string;
     user_id: string;
@@ -240,6 +242,12 @@ export default function LearnerDashboard() {
     ['completed', 'declined', 'cancelled'].includes(b.status)
   );
 
+  // Count bookings in each recurring group
+  const getRecurringCount = (groupId: string | null): number => {
+    if (!groupId) return 0;
+    return bookings.filter(b => b.recurring_group_id === groupId).length;
+  };
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'pending':
@@ -413,11 +421,17 @@ export default function LearnerDashboard() {
                     <CardContent className="p-6">
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex-1">
-                          <div className="mb-2 flex items-center gap-2">
+                          <div className="mb-2 flex flex-wrap items-center gap-2">
                             <h3 className="font-semibold">
                               {booking.instructor?.profile?.full_name || 'Instructor'}
                             </h3>
                             {getStatusBadge(booking.status)}
+                            {booking.recurring_group_id && (
+                              <Badge variant="secondary" className="gap-1">
+                                <Repeat className="h-3 w-3" />
+                                {getRecurringCount(booking.recurring_group_id)}x {booking.recurrence_type}
+                              </Badge>
+                            )}
                           </div>
                           <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
                             <span className="flex items-center gap-1">
@@ -485,11 +499,17 @@ export default function LearnerDashboard() {
                     <CardContent className="p-6">
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex-1">
-                          <div className="mb-2 flex items-center gap-2">
+                          <div className="mb-2 flex flex-wrap items-center gap-2">
                             <h3 className="font-semibold">
                               {booking.instructor?.profile?.full_name || 'Instructor'}
                             </h3>
                             {getStatusBadge(booking.status)}
+                            {booking.recurring_group_id && (
+                              <Badge variant="secondary" className="gap-1">
+                                <Repeat className="h-3 w-3" />
+                                {getRecurringCount(booking.recurring_group_id)}x {booking.recurrence_type}
+                              </Badge>
+                            )}
                             {booking.has_review && (
                               <Badge variant="outline" className="gap-1">
                                 <Star className="h-3 w-3 fill-warning text-warning" />

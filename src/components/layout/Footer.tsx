@@ -51,12 +51,12 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="#" className="hover:text-foreground">
+                <Link to="/instructor-resources" className="hover:text-foreground">
                   Instructor Benefits
                 </Link>
               </li>
               <li>
-                <Link to="#" className="hover:text-foreground">
+                <Link to="/instructor-resources" className="hover:text-foreground">
                   Resources
                 </Link>
               </li>

@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft, Repeat, Bell } from 'lucide-react';
+import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft, Repeat, Bell, Heart } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -99,11 +99,68 @@ export default function InstructorProfile() {
   const [waitingListMessage, setWaitingListMessage] = useState('');
   const [isJoiningWaitingList, setIsJoiningWaitingList] = useState(false);
 
+  // Favourite state
+  const [isFavourite, setIsFavourite] = useState(false);
+
   useEffect(() => {
     if (id) {
       fetchInstructorData();
+      if (user && userRole === 'learner') {
+        fetchFavouriteStatus();
+      }
     }
-  }, [id]);
+  }, [id, user, userRole]);
+
+  const fetchFavouriteStatus = async () => {
+    if (!user || !id) return;
+    try {
+      const { data } = await supabase
+        .from('favourites')
+        .select('id')
+        .eq('learner_id', user.id)
+        .eq('instructor_id', id)
+        .maybeSingle();
+      
+      setIsFavourite(!!data);
+    } catch (error) {
+      console.error('Error fetching favourite status:', error);
+    }
+  };
+
+  const toggleFavourite = async () => {
+    if (!user) {
+      toast.error('Please sign in to save favourites');
+      return;
+    }
+    
+    if (userRole !== 'learner') {
+      toast.error('Only learners can save favourites');
+      return;
+    }
+
+    try {
+      if (isFavourite) {
+        await supabase
+          .from('favourites')
+          .delete()
+          .eq('learner_id', user.id)
+          .eq('instructor_id', id);
+        
+        setIsFavourite(false);
+        toast.success('Removed from favourites');
+      } else {
+        await supabase
+          .from('favourites')
+          .insert({ learner_id: user.id, instructor_id: id });
+        
+        setIsFavourite(true);
+        toast.success('Added to favourites');
+      }
+    } catch (error) {
+      console.error('Error toggling favourite:', error);
+      toast.error('Failed to update favourites');
+    }
+  };
 
   const fetchInstructorData = async () => {
     try {
@@ -446,9 +503,27 @@ export default function InstructorProfile() {
                     )}
                   </div>
                   <div className="flex-1">
-                    <h1 className="mb-2 text-2xl font-bold">
-                      {instructor.profile?.full_name || 'Instructor'}
-                    </h1>
+                    <div className="flex items-start justify-between gap-4">
+                      <h1 className="mb-2 text-2xl font-bold">
+                        {instructor.profile?.full_name || 'Instructor'}
+                      </h1>
+                      {user && userRole === 'learner' && (
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={toggleFavourite}
+                          className="shrink-0"
+                        >
+                          <Heart
+                            className={`h-5 w-5 ${
+                              isFavourite
+                                ? 'fill-destructive text-destructive'
+                                : 'text-muted-foreground'
+                            }`}
+                          />
+                        </Button>
+                      )}
+                    </div>
                     <div className="mb-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                       <div className="flex items-center gap-1">
                         <Star className="h-4 w-4 fill-warning text-warning" />

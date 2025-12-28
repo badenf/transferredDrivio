@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { format, addDays, addWeeks, isSameDay, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { CancellationPolicy } from '@/components/payments/CancellationPolicy';
+import { LessonPackages } from '@/components/payments/LessonPackages';
 
 interface InstructorData {
   id: string;
@@ -1022,6 +1023,13 @@ export default function InstructorProfile() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Lesson Packages */}
+            {user && userRole === 'learner' && (
+              <div className="mt-6">
+                <LessonPackages hourlyRate={instructor.hourly_rate} instructorId={instructor.id} />
+              </div>
+            )}
           </div>
         </div>
       </div>

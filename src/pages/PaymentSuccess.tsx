@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Layout } from "@/components/layout/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { CheckCircle, Calendar, Clock, MapPin, User } from "lucide-react";
+import { CheckCircle, Calendar, Clock, MapPin, User, Package } from "lucide-react";
 import { format } from "date-fns";
 
 interface BookingDetails {
@@ -20,15 +20,61 @@ interface BookingDetails {
   };
 }
 
+interface PackageDetails {
+  packageName: string;
+  lessonCount: number;
+  instructorName: string;
+}
+
 const PaymentSuccess = () => {
   const [searchParams] = useSearchParams();
   const [bookings, setBookings] = useState<BookingDetails[]>([]);
+  const [packageDetails, setPackageDetails] = useState<PackageDetails | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchBookingDetails = async () => {
+    const fetchDetails = async () => {
       const bookingIds = searchParams.get("booking_ids")?.split(",") || [];
-      
+      const packageId = searchParams.get("package");
+      const instructorId = searchParams.get("instructor");
+
+      // Handle package purchase
+      if (packageId && instructorId) {
+        const { data: pkg } = await supabase
+          .from("lesson_packages")
+          .select("name, lesson_count")
+          .eq("id", packageId)
+          .single();
+
+        const { data: instructorProfile } = await supabase
+          .from("instructor_profiles")
+          .select("user_id")
+          .eq("id", instructorId)
+          .single();
+
+        let instructorName = "Instructor";
+        if (instructorProfile) {
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("full_name")
+            .eq("user_id", instructorProfile.user_id)
+            .single();
+          instructorName = profile?.full_name || "Instructor";
+        }
+
+        if (pkg) {
+          setPackageDetails({
+            packageName: pkg.name,
+            lessonCount: pkg.lesson_count,
+            instructorName,
+          });
+        }
+
+        setLoading(false);
+        return;
+      }
+
+      // Handle booking purchase
       if (bookingIds.length === 0) {
         setLoading(false);
         return;
@@ -53,7 +99,6 @@ const PaymentSuccess = () => {
         return;
       }
 
-      // Fetch instructor details
       const instructorIds = [...new Set(data.map(b => b.instructor_id))];
       const { data: instructorProfiles } = await supabase
         .from("instructor_profiles")
@@ -82,7 +127,7 @@ const PaymentSuccess = () => {
       setLoading(false);
     };
 
-    fetchBookingDetails();
+    fetchDetails();
   }, [searchParams]);
 
   const totalAmount = bookings.reduce((sum, b) => sum + Number(b.total_price), 0);
@@ -96,7 +141,9 @@ const PaymentSuccess = () => {
           </div>
           <h1 className="text-3xl font-bold text-foreground mb-2">Payment Successful!</h1>
           <p className="text-muted-foreground">
-            Your booking has been confirmed. You'll receive a confirmation email shortly.
+            {packageDetails
+              ? "Your lesson package has been purchased successfully!"
+              : "Your booking has been confirmed. You'll receive a confirmation email shortly."}
           </p>
         </div>
 
@@ -109,6 +156,45 @@ const PaymentSuccess = () => {
               </div>
             </CardContent>
           </Card>
+        ) : packageDetails ? (
+          <div className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Package className="h-5 w-5" />
+                  Package Details
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="flex flex-col gap-3 p-4 rounded-lg bg-muted/50 border">
+                  <div className="flex items-center gap-2 text-foreground">
+                    <Package className="h-4 w-4 text-muted-foreground" />
+                    <span className="font-medium">{packageDetails.packageName}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-foreground">
+                    <User className="h-4 w-4 text-muted-foreground" />
+                    <span>{packageDetails.instructorName}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-foreground">
+                    <Calendar className="h-4 w-4 text-muted-foreground" />
+                    <span>{packageDetails.lessonCount} lessons available</span>
+                  </div>
+                </div>
+                <p className="mt-4 text-sm text-muted-foreground text-center">
+                  Book your lessons from the instructor's profile. Your package credits will be applied automatically.
+                </p>
+              </CardContent>
+            </Card>
+
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Button asChild className="flex-1">
+                <Link to="/learner/dashboard">View My Dashboard</Link>
+              </Button>
+              <Button asChild variant="outline" className="flex-1">
+                <Link to="/instructors">Book a Lesson</Link>
+              </Button>
+            </div>
+          </div>
         ) : bookings.length > 0 ? (
           <div className="space-y-4">
             <Card>
@@ -171,7 +257,7 @@ const PaymentSuccess = () => {
           <Card>
             <CardContent className="p-6 text-center">
               <p className="text-muted-foreground mb-4">
-                Your payment was successful. Check your dashboard for booking details.
+                Your payment was successful. Check your dashboard for details.
               </p>
               <Button asChild>
                 <Link to="/learner/dashboard">Go to Dashboard</Link>

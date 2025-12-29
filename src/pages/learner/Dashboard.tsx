@@ -588,7 +588,7 @@ export default function LearnerDashboard() {
         </div>
 
         {/* Quick Stats */}
-        <div className="mb-8 grid gap-4 sm:grid-cols-3">
+        <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardContent className="p-6">
               <div className="flex items-center gap-4">
@@ -630,6 +630,20 @@ export default function LearnerDashboard() {
                   <p className="text-2xl font-bold">
                     {bookings.filter((b) => b.has_review).length}
                   </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-warning/10 text-warning">
+                  <Ticket className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Credits</p>
+                  <p className="text-2xl font-bold">{totalCredits}</p>
                 </div>
               </div>
             </CardContent>

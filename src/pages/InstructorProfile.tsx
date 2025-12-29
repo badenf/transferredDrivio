@@ -17,6 +17,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useCheckout } from '@/hooks/useCheckout';
 import { usePackageCredits } from '@/hooks/usePackageCredits';
+import { useGoogleCalendarEvents } from '@/hooks/useGoogleCalendarEvents';
 import { toast } from 'sonner';
 import { format, addDays, addWeeks, isSameDay, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -84,6 +85,7 @@ export default function InstructorProfile() {
   const { user, userRole } = useAuth();
   const { loading: checkoutLoading, redirectToCheckout } = useCheckout();
   const { getCreditsForInstructor, getPackagesForInstructor, refetch: refetchCredits } = usePackageCredits();
+  const { fetchEvents: fetchGoogleEvents, isSlotBlockedByGoogle, isConnected: isGoogleCalendarConnected } = useGoogleCalendarEvents();
 
   const [instructor, setInstructor] = useState<InstructorData | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -118,6 +120,8 @@ export default function InstructorProfile() {
   useEffect(() => {
     if (id) {
       fetchInstructorData();
+      // Fetch Google Calendar events for the next 60 days
+      fetchGoogleEvents(id, new Date(), addDays(new Date(), 60));
       if (user && userRole === 'learner') {
         fetchFavouriteStatus();
       }
@@ -265,34 +269,45 @@ export default function InstructorProfile() {
 
   const isSlotBooked = (date: Date, slotStart: string): boolean => {
     const dateStr = format(date, 'yyyy-MM-dd');
-    return existingBookings.some(
+    const slotEnd = `${(parseInt(slotStart.split(':')[0]) + 1).toString().padStart(2, '0')}:00`;
+    
+    // Check existing bookings in our system
+    const hasBooking = existingBookings.some(
       (booking) =>
         booking.booking_date === dateStr &&
         booking.start_time === slotStart + ':00'
     );
+    
+    // Check Google Calendar for external events blocking this slot
+    const blockedByGoogle = isSlotBlockedByGoogle(date, slotStart, slotEnd);
+    
+    return hasBooking || blockedByGoogle;
   };
 
-  const getAllSlotsForDate = (date: Date): (TimeSlot & { booked: boolean })[] => {
+  const getAllSlotsForDate = (date: Date): (TimeSlot & { booked: boolean; blockedByGoogle?: boolean })[] => {
     const dayOfWeek = date.getDay();
     const daySlots = availability.filter((s) => s.day_of_week === dayOfWeek);
 
     if (daySlots.length === 0) return [];
 
     // Generate hourly slots from availability (including booked ones)
-    const slots: (TimeSlot & { booked: boolean })[] = [];
+    const slots: (TimeSlot & { booked: boolean; blockedByGoogle?: boolean })[] = [];
     daySlots.forEach((slot) => {
       const startHour = parseInt(slot.start_time.split(':')[0]);
       const endHour = parseInt(slot.end_time.split(':')[0]);
 
       for (let hour = startHour; hour < endHour; hour++) {
         const slotStart = `${hour.toString().padStart(2, '0')}:00`;
+        const slotEnd = `${(hour + 1).toString().padStart(2, '0')}:00`;
         const isBooked = isSlotBooked(date, slotStart);
+        const blockedByGoogle = isSlotBlockedByGoogle(date, slotStart, slotEnd);
         
         slots.push({
           start: slotStart,
-          end: `${(hour + 1).toString().padStart(2, '0')}:00`,
-          available: !isBooked,
-          booked: isBooked,
+          end: slotEnd,
+          available: !isBooked && !blockedByGoogle,
+          booked: isBooked || blockedByGoogle,
+          blockedByGoogle,
         });
       }
     });

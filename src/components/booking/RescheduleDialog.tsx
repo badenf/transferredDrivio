@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { supabase } from '@/integrations/supabase/client';
+import { useGoogleCalendarEvents } from '@/hooks/useGoogleCalendarEvents';
 import { toast } from 'sonner';
 import { format, addDays, isSameDay, parseISO } from 'date-fns';
 
@@ -52,10 +53,14 @@ export function RescheduleDialog({
   const [existingBookings, setExistingBookings] = useState<ExistingBooking[]>([]);
   const [loading, setLoading] = useState(false);
   const [isRescheduling, setIsRescheduling] = useState(false);
+  
+  const { fetchEvents: fetchGoogleEvents, isSlotBlockedByGoogle } = useGoogleCalendarEvents();
 
   useEffect(() => {
     if (open && instructorId) {
       fetchAvailability();
+      // Fetch Google Calendar events for the next 60 days
+      fetchGoogleEvents(instructorId, new Date(), addDays(new Date(), 60));
     }
   }, [open, instructorId]);
 
@@ -92,11 +97,19 @@ export function RescheduleDialog({
 
   const isSlotBooked = (date: Date, slotStart: string): boolean => {
     const dateStr = format(date, 'yyyy-MM-dd');
-    return existingBookings.some(
+    const slotEnd = `${(parseInt(slotStart.split(':')[0]) + 1).toString().padStart(2, '0')}:00`;
+    
+    // Check existing bookings
+    const hasBooking = existingBookings.some(
       (booking) =>
         booking.booking_date === dateStr &&
         booking.start_time === slotStart + ':00'
     );
+    
+    // Check Google Calendar
+    const blockedByGoogle = isSlotBlockedByGoogle(date, slotStart, slotEnd);
+    
+    return hasBooking || blockedByGoogle;
   };
 
   const getAvailableSlotsForDate = (date: Date): TimeSlot[] => {
@@ -112,12 +125,14 @@ export function RescheduleDialog({
 
       for (let hour = startHour; hour < endHour; hour++) {
         const slotStart = `${hour.toString().padStart(2, '0')}:00`;
+        const slotEnd = `${(hour + 1).toString().padStart(2, '0')}:00`;
         const isBooked = isSlotBooked(date, slotStart);
+        const blockedByGoogle = isSlotBlockedByGoogle(date, slotStart, slotEnd);
 
-        if (!isBooked) {
+        if (!isBooked && !blockedByGoogle) {
           slots.push({
             start: slotStart,
-            end: `${(hour + 1).toString().padStart(2, '0')}:00`,
+            end: slotEnd,
           });
         }
       }

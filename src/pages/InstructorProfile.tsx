@@ -556,9 +556,16 @@ export default function InstructorProfile() {
     <Layout>
       <div className="container mx-auto px-4 py-8">
         <Button
-          variant="ghost"
+          variant="default"
           className="mb-6"
-          onClick={() => navigate(-1)}
+          onClick={() => {
+            // If there's browser history, go back; otherwise go to instructors list
+            if (window.history.length > 1) {
+              navigate(-1);
+            } else {
+              navigate('/instructors');
+            }
+          }}
         >
           <ChevronLeft className="mr-2 h-4 w-4" />
           Back

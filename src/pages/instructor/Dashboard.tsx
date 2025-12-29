@@ -18,6 +18,7 @@ import { StripeConnectCard } from '@/components/payments/StripeConnectCard';
 import { EarningsOverview } from '@/components/payments/EarningsOverview';
 import { InstructorCreditsCard } from '@/components/credits/InstructorCreditsCard';
 import { usePlatformSettings } from '@/hooks/usePlatformSettings';
+import { EmbeddedMessages } from '@/components/messages/EmbeddedMessages';
 
 interface Booking {
   id: string;
@@ -448,12 +449,12 @@ export default function InstructorDashboard() {
 
         {/* Bookings Tabs */}
         <Tabs defaultValue="calendar">
-          <TabsList className="w-full flex-wrap justify-start">
-            <TabsTrigger value="calendar">
+          <TabsList className="w-full flex-wrap justify-start gap-1">
+            <TabsTrigger value="calendar" className="px-4">
               <CalendarDays className="mr-2 h-4 w-4" />
               Calendar
             </TabsTrigger>
-            <TabsTrigger value="pending" className="relative">
+            <TabsTrigger value="pending" className="px-4">
               Pending
               {pendingBookings.length > 0 && (
                 <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
@@ -461,8 +462,8 @@ export default function InstructorDashboard() {
                 </Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
-            <TabsTrigger value="waiting" className="relative">
+            <TabsTrigger value="upcoming" className="px-4">Upcoming</TabsTrigger>
+            <TabsTrigger value="waiting" className="px-4">
               <Bell className="mr-2 h-4 w-4" />
               Waiting List
               {waitingList.length > 0 && (
@@ -471,7 +472,7 @@ export default function InstructorDashboard() {
                 </Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="messages" className="relative" onClick={() => navigate('/messages')}>
+            <TabsTrigger value="messages" className="px-4">
               <MessageSquare className="mr-2 h-4 w-4" />
               Messages
               {unreadCount > 0 && (
@@ -480,11 +481,11 @@ export default function InstructorDashboard() {
                 </Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="earnings">
+            <TabsTrigger value="earnings" className="px-4">
               <DollarSign className="mr-2 h-4 w-4" />
               Earnings
             </TabsTrigger>
-            <TabsTrigger value="past">Past</TabsTrigger>
+            <TabsTrigger value="past" className="px-4">Past</TabsTrigger>
           </TabsList>
 
           <TabsContent value="calendar" className="mt-6">
@@ -772,6 +773,10 @@ export default function InstructorDashboard() {
                 ))}
               </div>
             )}
+          </TabsContent>
+
+          <TabsContent value="messages" className="mt-6">
+            <EmbeddedMessages />
           </TabsContent>
 
           <TabsContent value="earnings" className="mt-6">

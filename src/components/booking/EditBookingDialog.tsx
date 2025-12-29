@@ -13,6 +13,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { AlertTriangle } from 'lucide-react';
+import { syncCalendarEvent } from '@/hooks/useCalendarSync';
 
 interface EditBookingDialogProps {
   open: boolean;
@@ -53,6 +54,13 @@ export function EditBookingDialog({
           .eq('id', bookingId);
 
         if (error) throw error;
+      }
+
+      // Sync to calendar based on new status
+      if (newStatus === 'approved') {
+        syncCalendarEvent({ bookingId, action: 'create' });
+      } else if (newStatus === 'cancelled' || newStatus === 'declined') {
+        syncCalendarEvent({ bookingId, action: 'delete' });
       }
 
       toast.success(`Booking status updated to ${newStatus}`);

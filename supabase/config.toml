@@ -32,3 +32,9 @@ verify_jwt = false
 
 [functions.use-package-credit]
 verify_jwt = false
+
+[functions.google-calendar-auth]
+verify_jwt = false
+
+[functions.sync-calendar-event]
+verify_jwt = false

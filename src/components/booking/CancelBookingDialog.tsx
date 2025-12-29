@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { syncCalendarEvent } from '@/hooks/useCalendarSync';
 
 interface CancelBookingDialogProps {
   open: boolean;
@@ -40,6 +41,9 @@ export function CancelBookingDialog({
         .eq('id', bookingId);
 
       if (error) throw error;
+
+      // Sync calendar deletion
+      syncCalendarEvent({ bookingId, action: 'delete' });
 
       toast.success('Booking cancelled');
       onOpenChange(false);

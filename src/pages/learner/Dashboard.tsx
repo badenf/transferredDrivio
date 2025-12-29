@@ -7,15 +7,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { Calendar, Clock, Search, Star, MessageSquare, X, User, Upload, Camera, CalendarDays, RefreshCw, Repeat, Bell, Trash2, Heart, MapPin, Car } from 'lucide-react';
+import { Calendar, Clock, Search, Star, MessageSquare, X, User, Upload, Camera, CalendarDays, RefreshCw, Repeat, Bell, Trash2, Heart, MapPin, Car, Ticket } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { usePackageCredits } from '@/hooks/usePackageCredits';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { LessonCalendar } from '@/components/calendar/LessonCalendar';
 import { RescheduleDialog } from '@/components/booking/RescheduleDialog';
 import { CancelBookingDialog } from '@/components/booking/CancelBookingDialog';
+import { LearnerCredits } from '@/components/credits/LearnerCredits';
 
 interface Booking {
   id: string;
@@ -68,6 +70,7 @@ interface FavouriteInstructor {
 
 export default function LearnerDashboard() {
   const { user, userRole, loading } = useAuth();
+  const { totalCredits } = usePackageCredits();
   const navigate = useNavigate();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>([]);
@@ -649,6 +652,15 @@ export default function LearnerDashboard() {
               )}
             </TabsTrigger>
             <TabsTrigger value="past">Past Lessons</TabsTrigger>
+            <TabsTrigger value="credits">
+              <Ticket className="mr-2 h-4 w-4" />
+              Credits
+              {totalCredits > 0 && (
+                <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
+                  {totalCredits}
+                </Badge>
+              )}
+            </TabsTrigger>
             <TabsTrigger value="favourites">
               <Heart className="mr-2 h-4 w-4" />
               Favourites
@@ -882,6 +894,10 @@ export default function LearnerDashboard() {
                 ))}
               </div>
             )}
+          </TabsContent>
+
+          <TabsContent value="credits" className="mt-6">
+            <LearnerCredits />
           </TabsContent>
 
           <TabsContent value="favourites" className="mt-6">

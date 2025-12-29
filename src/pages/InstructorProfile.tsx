@@ -10,11 +10,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft, Repeat, Bell, Heart, CreditCard, Loader2, Shield, CheckCircle2 } from 'lucide-react';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft, Repeat, Bell, Heart, CreditCard, Loader2, Shield, CheckCircle2, Ticket } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useCheckout } from '@/hooks/useCheckout';
+import { usePackageCredits } from '@/hooks/usePackageCredits';
 import { toast } from 'sonner';
 import { format, addDays, addWeeks, isSameDay, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -81,6 +83,7 @@ export default function InstructorProfile() {
   const navigate = useNavigate();
   const { user, userRole } = useAuth();
   const { loading: checkoutLoading, redirectToCheckout } = useCheckout();
+  const { getCreditsForInstructor, getPackagesForInstructor, refetch: refetchCredits } = usePackageCredits();
 
   const [instructor, setInstructor] = useState<InstructorData | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -108,6 +111,9 @@ export default function InstructorProfile() {
 
   // Favourite state
   const [isFavourite, setIsFavourite] = useState(false);
+
+  // Payment method state
+  const [paymentMethod, setPaymentMethod] = useState<'card' | 'credit'>('card');
 
   useEffect(() => {
     if (id) {
@@ -359,18 +365,73 @@ export default function InstructorProfile() {
     setIsBooking(true);
 
     try {
+      const lessonsCount = isRecurring ? recurrenceWeeks : 1;
+      const availableCredits = getCreditsForInstructor(instructor.id);
+
+      // If using credits, validate we have enough
+      if (paymentMethod === 'credit') {
+        if (availableCredits < lessonsCount) {
+          toast.error(`Not enough credits. You have ${availableCredits} but need ${lessonsCount}.`);
+          setIsBooking(false);
+          return;
+        }
+
+        // Check availability for recurring
+        if (isRecurring && !isRecurringSlotAvailable(selectedDate, selectedSlot)) {
+          toast.error('Some dates in your recurring booking are not available.');
+          setIsBooking(false);
+          return;
+        }
+
+        // Build booking data for credit payment
+        const bookingsData = isRecurring
+          ? getRecurringDates().map((date) => ({
+              instructorId: instructor.id,
+              bookingDate: format(date, 'yyyy-MM-dd'),
+              startTime: selectedSlot.start,
+              endTime: selectedSlot.end,
+              totalPrice: instructor.hourly_rate,
+              learnerMessage: bookingMessage || undefined,
+              recurringGroupId: crypto.randomUUID(),
+              recurrenceType: recurrenceType
+            }))
+          : [{
+              instructorId: instructor.id,
+              bookingDate: format(selectedDate, 'yyyy-MM-dd'),
+              startTime: selectedSlot.start,
+              endTime: selectedSlot.end,
+              totalPrice: instructor.hourly_rate,
+              learnerMessage: bookingMessage || undefined
+            }];
+
+        // Use package credits via edge function
+        const { data, error } = await supabase.functions.invoke('use-package-credit', {
+          body: { bookings: bookingsData }
+        });
+
+        if (error) throw error;
+        if (data.error) throw new Error(data.error);
+
+        toast.success(data.message || 'Booking confirmed using your credits!');
+        refetchCredits();
+        setBookingDialogOpen(false);
+        setSelectedSlot(null);
+        setBookingMessage('');
+        fetchInstructorData(); // Refresh bookings
+        return;
+      }
+
+      // Card payment flow (existing logic)
       let bookingIds: string[] = [];
       let totalAmount = 0;
 
       if (isRecurring) {
-        // Check availability for all recurring dates
         if (!isRecurringSlotAvailable(selectedDate, selectedSlot)) {
           toast.error('Some dates in your recurring booking are not available. Please choose a different time or reduce the number of weeks.');
           setIsBooking(false);
           return;
         }
 
-        // Create recurring bookings
         const recurringGroupId = crypto.randomUUID();
         const bookingsData = getRecurringDates().map((date) => ({
           instructor_id: instructor.id,
@@ -395,7 +456,6 @@ export default function InstructorProfile() {
         bookingIds = createdBookings?.map(b => b.id) || [];
         totalAmount = instructor.hourly_rate * recurrenceWeeks;
       } else {
-        // Single booking
         const { data: createdBooking, error } = await supabase
           .from('bookings')
           .insert({
@@ -417,7 +477,6 @@ export default function InstructorProfile() {
         totalAmount = instructor.hourly_rate;
       }
 
-      // Redirect to Stripe Checkout
       toast.info('Redirecting to payment...');
       await redirectToCheckout(
         bookingIds,
@@ -425,8 +484,6 @@ export default function InstructorProfile() {
         totalAmount,
         instructor.profile?.full_name || 'Instructor'
       );
-
-      // Note: The dialog will close and state will reset when user returns from checkout
     } catch (error) {
       console.error('Error creating booking:', error);
       toast.error('Failed to create booking. Please try again.');
@@ -929,6 +986,61 @@ export default function InstructorProfile() {
                         )}
                       </div>
 
+                      {/* Payment Method Selection */}
+                      {(() => {
+                        const lessonsCount = isRecurring ? recurrenceWeeks : 1;
+                        const availableCredits = getCreditsForInstructor(instructor.id);
+                        const hasEnoughCredits = availableCredits >= lessonsCount;
+                        
+                        return hasEnoughCredits ? (
+                          <div className="rounded-lg border p-4">
+                            <Label className="mb-3 block font-medium">Payment Method</Label>
+                            <RadioGroup
+                              value={paymentMethod}
+                              onValueChange={(v) => setPaymentMethod(v as 'card' | 'credit')}
+                              className="space-y-3"
+                            >
+                              <div className={cn(
+                                "flex items-center space-x-3 rounded-lg border p-3 cursor-pointer transition-colors",
+                                paymentMethod === 'credit' ? "border-primary bg-primary/5" : "border-muted"
+                              )}>
+                                <RadioGroupItem value="credit" id="credit" />
+                                <Label htmlFor="credit" className="flex flex-1 cursor-pointer items-center justify-between">
+                                  <div className="flex items-center gap-2">
+                                    <Ticket className="h-4 w-4 text-primary" />
+                                    <span>Use Credits</span>
+                                    <Badge variant="secondary" className="text-xs">
+                                      {availableCredits} available
+                                    </Badge>
+                                  </div>
+                                  <span className="font-semibold text-primary">
+                                    {lessonsCount} credit{lessonsCount > 1 ? 's' : ''}
+                                  </span>
+                                </Label>
+                              </div>
+                              <div className={cn(
+                                "flex items-center space-x-3 rounded-lg border p-3 cursor-pointer transition-colors",
+                                paymentMethod === 'card' ? "border-primary bg-primary/5" : "border-muted"
+                              )}>
+                                <RadioGroupItem value="card" id="card" />
+                                <Label htmlFor="card" className="flex flex-1 cursor-pointer items-center justify-between">
+                                  <div className="flex items-center gap-2">
+                                    <CreditCard className="h-4 w-4" />
+                                    <span>Pay with Card</span>
+                                  </div>
+                                  <span className="font-semibold">
+                                    £{isRecurring 
+                                      ? (Number(instructor.hourly_rate) * recurrenceWeeks).toFixed(0)
+                                      : Number(instructor.hourly_rate).toFixed(0)
+                                    }
+                                  </span>
+                                </Label>
+                              </div>
+                            </RadioGroup>
+                          </div>
+                        ) : null;
+                      })()}
+
                       <div>
                         <label className="mb-2 block text-sm font-medium">
                           Message to instructor (optional)
@@ -951,6 +1063,14 @@ export default function InstructorProfile() {
                             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                             Processing...
                           </>
+                        ) : paymentMethod === 'credit' ? (
+                          <>
+                            <Ticket className="mr-2 h-4 w-4" />
+                            {isRecurring 
+                              ? `Use ${recurrenceWeeks} Credits & Book`
+                              : 'Use 1 Credit & Book'
+                            }
+                          </>
                         ) : (
                           <>
                             <CreditCard className="mr-2 h-4 w-4" />
@@ -965,7 +1085,10 @@ export default function InstructorProfile() {
                       <CancellationPolicy />
 
                       <p className="text-center text-xs text-muted-foreground">
-                        Secure payment powered by Stripe. Your booking will be confirmed after payment.
+                        {paymentMethod === 'credit' 
+                          ? 'Your booking will be confirmed immediately using your pre-purchased credits.'
+                          : 'Secure payment powered by Stripe. Your booking will be confirmed after payment.'
+                        }
                       </p>
                     </div>
                   </DialogContent>

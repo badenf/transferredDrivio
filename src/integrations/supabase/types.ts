@@ -97,6 +97,7 @@ export type Database = {
           instructor_message: string | null
           learner_id: string
           learner_message: string | null
+          package_purchase_id: string | null
           paid_at: string | null
           recurrence_type: string | null
           recurring_group_id: string | null
@@ -115,6 +116,7 @@ export type Database = {
           instructor_message?: string | null
           learner_id: string
           learner_message?: string | null
+          package_purchase_id?: string | null
           paid_at?: string | null
           recurrence_type?: string | null
           recurring_group_id?: string | null
@@ -133,6 +135,7 @@ export type Database = {
           instructor_message?: string | null
           learner_id?: string
           learner_message?: string | null
+          package_purchase_id?: string | null
           paid_at?: string | null
           recurrence_type?: string | null
           recurring_group_id?: string | null
@@ -148,6 +151,13 @@ export type Database = {
             columns: ["instructor_id"]
             isOneToOne: false
             referencedRelation: "instructor_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bookings_package_purchase_id_fkey"
+            columns: ["package_purchase_id"]
+            isOneToOne: false
+            referencedRelation: "package_purchases"
             referencedColumns: ["id"]
           },
         ]
@@ -334,6 +344,7 @@ export type Database = {
           instructor_id: string
           learner_id: string
           lessons_remaining: number
+          lessons_used: number
           package_id: string
           purchased_at: string
           status: string
@@ -346,6 +357,7 @@ export type Database = {
           instructor_id: string
           learner_id: string
           lessons_remaining: number
+          lessons_used?: number
           package_id: string
           purchased_at?: string
           status?: string
@@ -358,6 +370,7 @@ export type Database = {
           instructor_id?: string
           learner_id?: string
           lessons_remaining?: number
+          lessons_used?: number
           package_id?: string
           purchased_at?: string
           status?: string

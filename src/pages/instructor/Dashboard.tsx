@@ -448,7 +448,7 @@ export default function InstructorDashboard() {
 
         {/* Bookings Tabs */}
         <Tabs defaultValue="calendar">
-          <TabsList className="flex-wrap">
+          <TabsList className="w-full flex-wrap justify-start">
             <TabsTrigger value="calendar">
               <CalendarDays className="mr-2 h-4 w-4" />
               Calendar

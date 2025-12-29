@@ -92,11 +92,13 @@ export type Database = {
           booking_date: string
           created_at: string
           end_time: string
+          google_event_id: string | null
           id: string
           instructor_id: string
           instructor_message: string | null
           learner_id: string
           learner_message: string | null
+          outlook_event_id: string | null
           package_purchase_id: string | null
           paid_at: string | null
           recurrence_type: string | null
@@ -111,11 +113,13 @@ export type Database = {
           booking_date: string
           created_at?: string
           end_time: string
+          google_event_id?: string | null
           id?: string
           instructor_id: string
           instructor_message?: string | null
           learner_id: string
           learner_message?: string | null
+          outlook_event_id?: string | null
           package_purchase_id?: string | null
           paid_at?: string | null
           recurrence_type?: string | null
@@ -130,11 +134,13 @@ export type Database = {
           booking_date?: string
           created_at?: string
           end_time?: string
+          google_event_id?: string | null
           id?: string
           instructor_id?: string
           instructor_message?: string | null
           learner_id?: string
           learner_message?: string | null
+          outlook_event_id?: string | null
           package_purchase_id?: string | null
           paid_at?: string | null
           recurrence_type?: string | null
@@ -158,6 +164,53 @@ export type Database = {
             columns: ["package_purchase_id"]
             isOneToOne: false
             referencedRelation: "package_purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      calendar_connections: {
+        Row: {
+          access_token: string
+          calendar_id: string | null
+          created_at: string
+          id: string
+          instructor_id: string
+          is_active: boolean
+          provider: Database["public"]["Enums"]["calendar_provider"]
+          refresh_token: string | null
+          token_expires_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          access_token: string
+          calendar_id?: string | null
+          created_at?: string
+          id?: string
+          instructor_id: string
+          is_active?: boolean
+          provider: Database["public"]["Enums"]["calendar_provider"]
+          refresh_token?: string | null
+          token_expires_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string
+          calendar_id?: string | null
+          created_at?: string
+          id?: string
+          instructor_id?: string
+          is_active?: boolean
+          provider?: Database["public"]["Enums"]["calendar_provider"]
+          refresh_token?: string | null
+          token_expires_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_connections_instructor_id_fkey"
+            columns: ["instructor_id"]
+            isOneToOne: false
+            referencedRelation: "instructor_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -645,6 +698,7 @@ export type Database = {
         | "declined"
         | "completed"
         | "cancelled"
+      calendar_provider: "google" | "outlook"
       transmission_type: "manual" | "automatic" | "both"
       user_role: "instructor" | "learner" | "admin"
     }
@@ -781,6 +835,7 @@ export const Constants = {
         "completed",
         "cancelled",
       ],
+      calendar_provider: ["google", "outlook"],
       transmission_type: ["manual", "automatic", "both"],
       user_role: ["instructor", "learner", "admin"],
     },

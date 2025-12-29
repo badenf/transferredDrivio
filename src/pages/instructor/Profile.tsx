@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { AdiVerificationCard } from '@/components/adi/AdiVerificationCard';
+import { CalendarConnections } from '@/components/calendar/CalendarConnections';
 
 const profileSchema = z.object({
   bio: z.string().max(1000, 'Bio must be less than 1000 characters').optional(),
@@ -623,6 +624,9 @@ export default function InstructorProfileEdit() {
               )}
             </CardContent>
           </Card>
+
+          {/* Calendar Sync */}
+          <CalendarConnections />
 
           {/* Save Button */}
           <div className="flex justify-end gap-4">

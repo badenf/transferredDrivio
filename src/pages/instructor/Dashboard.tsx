@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays, RefreshCw, Repeat, Bell, DollarSign, CreditCard, Pencil } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { syncCalendarEvent } from '@/hooks/useCalendarSync';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { LessonCalendar } from '@/components/calendar/LessonCalendar';
@@ -284,6 +285,13 @@ export default function InstructorDashboard() {
         .eq('id', bookingId);
 
       if (error) throw error;
+
+      // Sync to Google Calendar
+      if (action === 'approved') {
+        syncCalendarEvent({ bookingId, action: 'create' });
+      } else if (action === 'declined') {
+        syncCalendarEvent({ bookingId, action: 'delete' });
+      }
 
       toast.success(`Booking ${action}!`);
       fetchDashboardData();

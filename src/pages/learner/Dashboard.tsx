@@ -18,6 +18,7 @@ import { LessonCalendar } from '@/components/calendar/LessonCalendar';
 import { RescheduleDialog } from '@/components/booking/RescheduleDialog';
 import { CancelBookingDialog } from '@/components/booking/CancelBookingDialog';
 import { LearnerCredits } from '@/components/credits/LearnerCredits';
+import { EmbeddedMessages } from '@/components/messages/EmbeddedMessages';
 
 interface Booking {
   id: string;
@@ -652,12 +653,12 @@ export default function LearnerDashboard() {
 
         {/* Bookings Tabs */}
         <Tabs defaultValue="calendar">
-          <TabsList className="w-full flex-wrap justify-start">
-            <TabsTrigger value="calendar">
+          <TabsList className="w-full flex-wrap justify-start gap-1">
+            <TabsTrigger value="calendar" className="px-4">
               <CalendarDays className="mr-2 h-4 w-4" />
               Calendar
             </TabsTrigger>
-            <TabsTrigger value="upcoming">
+            <TabsTrigger value="upcoming" className="px-4">
               Upcoming
               {upcomingBookings.length > 0 && (
                 <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
@@ -665,8 +666,8 @@ export default function LearnerDashboard() {
                 </Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="past">Past Lessons</TabsTrigger>
-            <TabsTrigger value="credits">
+            <TabsTrigger value="past" className="px-4">Past Lessons</TabsTrigger>
+            <TabsTrigger value="credits" className="px-4">
               <Ticket className="mr-2 h-4 w-4" />
               Credits
               {totalCredits > 0 && (
@@ -675,7 +676,7 @@ export default function LearnerDashboard() {
                 </Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="favourites">
+            <TabsTrigger value="favourites" className="px-4">
               <Heart className="mr-2 h-4 w-4" />
               Favourites
               {favourites.length > 0 && (
@@ -684,7 +685,7 @@ export default function LearnerDashboard() {
                 </Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="waiting-list">
+            <TabsTrigger value="waiting-list" className="px-4">
               <Bell className="mr-2 h-4 w-4" />
               Waiting List
               {waitingList.length > 0 && (
@@ -693,7 +694,7 @@ export default function LearnerDashboard() {
                 </Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="messages" onClick={() => navigate('/messages')}>
+            <TabsTrigger value="messages" className="px-4">
               <MessageSquare className="mr-2 h-4 w-4" />
               Messages
               {unreadCount > 0 && (
@@ -1068,6 +1069,10 @@ export default function LearnerDashboard() {
                 ))}
               </div>
             )}
+          </TabsContent>
+
+          <TabsContent value="messages" className="mt-6">
+            <EmbeddedMessages />
           </TabsContent>
         </Tabs>
 

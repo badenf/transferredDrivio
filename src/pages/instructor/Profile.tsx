@@ -14,6 +14,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { AdiVerificationCard } from '@/components/adi/AdiVerificationCard';
 
 const profileSchema = z.object({
   bio: z.string().max(1000, 'Bio must be less than 1000 characters').optional(),
@@ -43,6 +44,9 @@ export default function InstructorProfileEdit() {
     is_available: true,
     gender: '' as string,
     languages: ['English'] as string[],
+    adi_badge_number: null as string | null,
+    adi_verification_status: 'unverified',
+    adi_verification_notes: null as string | null,
   });
 
   const [newCertification, setNewCertification] = useState('');
@@ -92,6 +96,9 @@ export default function InstructorProfileEdit() {
           is_available: data.is_available ?? true,
           gender: data.gender || '',
           languages: data.languages || ['English'],
+          adi_badge_number: data.adi_badge_number || null,
+          adi_verification_status: data.adi_verification_status || 'unverified',
+          adi_verification_notes: data.adi_verification_notes || null,
         });
       }
 
@@ -349,6 +356,17 @@ export default function InstructorProfileEdit() {
               />
             </CardContent>
           </Card>
+
+          {/* ADI Verification */}
+          {user && (
+            <AdiVerificationCard
+              userId={user.id}
+              adiBadgeNumber={profile.adi_badge_number}
+              adiVerificationStatus={profile.adi_verification_status}
+              adiVerificationNotes={profile.adi_verification_notes}
+              onUpdate={fetchProfile}
+            />
+          )}
 
           {/* Basic Info */}
           <Card>

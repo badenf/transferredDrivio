@@ -183,6 +183,10 @@ export type Database = {
       }
       instructor_profiles: {
         Row: {
+          adi_badge_number: string | null
+          adi_verification_notes: string | null
+          adi_verification_status: string
+          adi_verified_at: string | null
           areas_covered: string[]
           bio: string | null
           certifications: string[] | null
@@ -205,6 +209,10 @@ export type Database = {
           years_experience: number | null
         }
         Insert: {
+          adi_badge_number?: string | null
+          adi_verification_notes?: string | null
+          adi_verification_status?: string
+          adi_verified_at?: string | null
           areas_covered?: string[]
           bio?: string | null
           certifications?: string[] | null
@@ -227,6 +235,10 @@ export type Database = {
           years_experience?: number | null
         }
         Update: {
+          adi_badge_number?: string | null
+          adi_verification_notes?: string | null
+          adi_verification_status?: string
+          adi_verified_at?: string | null
           areas_covered?: string[]
           bio?: string | null
           certifications?: string[] | null
@@ -621,7 +633,7 @@ export type Database = {
         | "completed"
         | "cancelled"
       transmission_type: "manual" | "automatic" | "both"
-      user_role: "instructor" | "learner"
+      user_role: "instructor" | "learner" | "admin"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -757,7 +769,7 @@ export const Constants = {
         "cancelled",
       ],
       transmission_type: ["manual", "automatic", "both"],
-      user_role: ["instructor", "learner"],
+      user_role: ["instructor", "learner", "admin"],
     },
   },
 } as const

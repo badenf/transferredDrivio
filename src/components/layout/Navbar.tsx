@@ -1,7 +1,8 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
-import { Car, Menu, X, User, LogOut, Calendar, MessageSquare } from 'lucide-react';
+import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { Car, Menu, X, User, LogOut, Calendar, MessageSquare, Shield } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import {
   DropdownMenu,
@@ -14,6 +15,7 @@ import { supabase } from '@/integrations/supabase/client';
 
 export function Navbar() {
   const { user, userRole, signOut } = useAuth();
+  const { isAdmin } = useIsAdmin();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -147,6 +149,17 @@ export function Navbar() {
                       )}
                     </Link>
                   </DropdownMenuItem>
+                  {isAdmin && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem asChild>
+                        <Link to="/admin" className="flex items-center gap-2">
+                          <Shield className="h-4 w-4" />
+                          Admin Dashboard
+                        </Link>
+                      </DropdownMenuItem>
+                    </>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={handleSignOut} className="flex items-center gap-2 text-destructive">
                     <LogOut className="h-4 w-4" />

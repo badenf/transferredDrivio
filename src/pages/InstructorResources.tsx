@@ -132,7 +132,7 @@ export default function InstructorResources() {
     {
       name: 'James Mitchell',
       location: 'Manchester',
-      quote: 'DriveMate has transformed my business. I\'ve doubled my student base in just 6 months and the booking system saves me hours every week.',
+      quote: 'Drivio has transformed my business. I\'ve doubled my student base in just 6 months and the booking system saves me hours every week.',
       rating: 5,
     },
     {
@@ -164,7 +164,7 @@ export default function InstructorResources() {
               <span className="text-primary">Business</span>
             </h1>
             <p className="animate-fade-in mb-8 text-lg text-muted-foreground md:text-xl" style={{ animationDelay: '0.1s' }}>
-              Join DriveMate and connect with thousands of learners in your area. 
+              Join Drivio and connect with thousands of learners in your area. 
               Set your own rates, manage your schedule, and focus on what you do best – teaching.
             </p>
             <div className="animate-fade-in flex flex-col justify-center gap-4 sm:flex-row" style={{ animationDelay: '0.2s' }}>
@@ -189,7 +189,7 @@ export default function InstructorResources() {
       <section className="py-16 lg:py-24">
         <div className="container mx-auto px-4">
           <div className="mx-auto mb-12 max-w-2xl text-center">
-            <h2 className="mb-4 text-3xl font-bold md:text-4xl">Why Instructors Love DriveMate</h2>
+            <h2 className="mb-4 text-3xl font-bold md:text-4xl">Why Instructors Love Drivio</h2>
             <p className="text-lg text-muted-foreground">
               Everything you need to manage and grow your driving instruction business.
             </p>
@@ -296,7 +296,7 @@ export default function InstructorResources() {
           <div className="mx-auto mb-12 max-w-2xl text-center">
             <h2 className="mb-4 text-3xl font-bold md:text-4xl">What Instructors Say</h2>
             <p className="text-lg text-muted-foreground">
-              Hear from instructors who have grown their business with DriveMate.
+              Hear from instructors who have grown their business with Drivio.
             </p>
           </div>
 
@@ -327,7 +327,7 @@ export default function InstructorResources() {
           <div className="mx-auto mb-12 max-w-2xl text-center">
             <h2 className="mb-4 text-3xl font-bold md:text-4xl">Frequently Asked Questions</h2>
             <p className="text-lg text-muted-foreground">
-              Everything you need to know about joining DriveMate.
+              Everything you need to know about joining Drivio.
             </p>
           </div>
 
@@ -406,7 +406,7 @@ export default function InstructorResources() {
                   Ready to Grow Your Business?
                 </h2>
                 <p className="mb-8 text-lg opacity-90">
-                  Join hundreds of instructors who have transformed their business with DriveMate. 
+                  Join hundreds of instructors who have transformed their business with Drivio. 
                   Sign up today – it's free to get started.
                 </p>
                 <div className="flex flex-col justify-center gap-4 sm:flex-row">

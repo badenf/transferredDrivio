@@ -124,7 +124,7 @@ export default function Index() {
           <div className="mx-auto mb-12 max-w-2xl text-center">
             <h2 className="mb-4 text-3xl font-bold md:text-4xl">How It Works</h2>
             <p className="text-lg text-muted-foreground">
-              Getting started with DriveMate is easy. Here's how to book your first lesson.
+              Getting started with Drivio is easy. Here's how to book your first lesson.
             </p>
           </div>
 
@@ -150,7 +150,7 @@ export default function Index() {
           <div className="grid items-center gap-12 lg:grid-cols-2">
             <div>
               <h2 className="mb-6 text-3xl font-bold md:text-4xl">
-                Why Choose DriveMate?
+                Why Choose Drivio?
               </h2>
               <p className="mb-8 text-lg text-muted-foreground">
                 We make learning to drive a stress-free experience. Our platform connects you with 
@@ -203,7 +203,7 @@ export default function Index() {
                 </h2>
                 <p className="mb-8 text-lg opacity-90">
                   Whether you're a learner looking for lessons or an instructor ready to teach, 
-                  DriveMate has you covered.
+                  Drivio has you covered.
                 </p>
                 <div className="flex flex-col justify-center gap-4 sm:flex-row">
                   <Button size="lg" variant="secondary" asChild>

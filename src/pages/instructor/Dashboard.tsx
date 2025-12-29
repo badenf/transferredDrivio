@@ -16,6 +16,7 @@ import { CancelBookingDialog } from '@/components/booking/CancelBookingDialog';
 import { EditBookingDialog } from '@/components/booking/EditBookingDialog';
 import { StripeConnectCard } from '@/components/payments/StripeConnectCard';
 import { EarningsOverview } from '@/components/payments/EarningsOverview';
+import { InstructorCreditsCard } from '@/components/credits/InstructorCreditsCard';
 import { usePlatformSettings } from '@/hooks/usePlatformSettings';
 
 interface Booking {
@@ -381,7 +382,7 @@ export default function InstructorDashboard() {
         </div>
 
         {/* Stats Grid */}
-        <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <Card>
             <CardContent className="p-6">
               <div className="flex items-center gap-4">
@@ -439,6 +440,10 @@ export default function InstructorDashboard() {
               </div>
             </CardContent>
           </Card>
+
+          {instructorProfileId && (
+            <InstructorCreditsCard instructorId={instructorProfileId} />
+          )}
         </div>
 
         {/* Bookings Tabs */}

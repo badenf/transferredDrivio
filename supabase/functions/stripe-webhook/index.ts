@@ -7,12 +7,20 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// Helper logging function for debugging
+const logStep = (step: string, details?: any) => {
+  const detailsStr = details ? ` - ${JSON.stringify(details)}` : '';
+  console.log(`[STRIPE-WEBHOOK] ${step}${detailsStr}`);
+};
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
+    logStep("Function started");
+
     const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") || "", {
       apiVersion: "2023-10-16",
     });
@@ -24,11 +32,14 @@ serve(async (req) => {
 
     // Verify webhook signature if webhook secret is set
     const webhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
+    logStep("Webhook secret check", { hasSecret: !!webhookSecret, hasSignature: !!signature });
+
     if (webhookSecret && signature) {
       try {
         event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
+        logStep("Webhook signature verified successfully");
       } catch (err) {
-        console.error("Webhook signature verification failed:", err);
+        logStep("ERROR: Webhook signature verification failed", { error: err instanceof Error ? err.message : String(err) });
         return new Response(JSON.stringify({ error: "Invalid signature" }), {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -36,9 +47,10 @@ serve(async (req) => {
       }
     } else {
       event = JSON.parse(body);
+      logStep("Parsed event without signature verification");
     }
 
-    console.log("Webhook event received:", event.type);
+    logStep("Event received", { type: event.type, id: event.id });
 
     const supabaseClient = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
@@ -83,32 +95,49 @@ serve(async (req) => {
 
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
-        console.log("Checkout session completed:", session.id);
+        logStep("Checkout session completed", { 
+          sessionId: session.id, 
+          paymentStatus: session.payment_status,
+          metadata: session.metadata 
+        });
 
         // Check if this is a package purchase
         if (session.metadata?.type === "package_purchase" && session.payment_status === "paid") {
           const { package_id, instructor_id, learner_id, lesson_count } = session.metadata;
+          logStep("Processing package purchase", { package_id, instructor_id, learner_id, lesson_count });
           
           // Get the package details
-          const { data: pkg } = await supabaseClient
+          const { data: pkg, error: pkgError } = await supabaseClient
             .from("lesson_packages")
             .select("*")
             .eq("id", package_id)
             .single();
 
+          if (pkgError) {
+            logStep("ERROR: Failed to fetch package", { error: pkgError.message });
+          }
+
           if (pkg) {
             // Create package purchase record
-            await supabaseClient.from("package_purchases").insert({
-              package_id,
-              instructor_id,
-              learner_id,
-              lessons_remaining: parseInt(lesson_count),
-              total_paid: session.amount_total ? session.amount_total / 100 : 0,
-              stripe_payment_intent_id: session.payment_intent as string,
-              status: "active",
-            });
+            const { data: purchaseData, error: purchaseError } = await supabaseClient
+              .from("package_purchases")
+              .insert({
+                package_id,
+                instructor_id,
+                learner_id,
+                lessons_remaining: parseInt(lesson_count),
+                total_paid: session.amount_total ? session.amount_total / 100 : 0,
+                stripe_payment_intent_id: session.payment_intent as string,
+                status: "active",
+              })
+              .select()
+              .single();
 
-            console.log("Package purchase created:", { package_id, learner_id, instructor_id });
+            if (purchaseError) {
+              logStep("ERROR: Failed to create package purchase", { error: purchaseError.message });
+            } else {
+              logStep("Package purchase created successfully", { purchaseId: purchaseData?.id, package_id, learner_id, instructor_id });
+            }
           }
         }
 
@@ -116,19 +145,24 @@ serve(async (req) => {
         const bookingIdsStr = session.metadata?.booking_ids;
         if (bookingIdsStr && session.payment_status === "paid") {
           const bookingIds = bookingIdsStr.split(",").filter(Boolean);
+          logStep("Processing booking checkout", { bookingIds });
           
           for (const bookingId of bookingIds) {
-            await supabaseClient
+            const { error: bookingError } = await supabaseClient
               .from("bookings")
               .update({
                 paid_at: new Date().toISOString(),
                 status: "approved",
               })
               .eq("id", bookingId.trim())
-              .eq("status", "pending"); // Only update if still pending
+              .eq("status", "pending");
+
+            if (bookingError) {
+              logStep("ERROR: Failed to update booking", { bookingId, error: bookingError.message });
+            }
           }
 
-          console.log("Checkout completed, bookings updated:", bookingIds);
+          logStep("Checkout completed, bookings updated", { bookingIds });
         }
         break;
       }

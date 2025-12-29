@@ -10,7 +10,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft, Repeat, Bell, Heart, CreditCard, Loader2 } from 'lucide-react';
+import { MapPin, Star, Car, Clock, Award, MessageSquare, Calendar as CalendarIcon, ChevronLeft, Repeat, Bell, Heart, CreditCard, Loader2, Shield, CheckCircle2 } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useCheckout } from '@/hooks/useCheckout';
@@ -32,6 +33,8 @@ interface InstructorData {
   years_experience: number | null;
   areas_covered: string[];
   certifications: string[] | null;
+  adi_badge_number: string | null;
+  adi_verification_status: string;
   profile: {
     full_name: string;
     avatar_url: string | null;
@@ -526,9 +529,26 @@ export default function InstructorProfile() {
                   </div>
                   <div className="flex-1">
                     <div className="flex items-start justify-between gap-4">
-                      <h1 className="mb-2 text-2xl font-bold">
-                        {instructor.profile?.full_name || 'Instructor'}
-                      </h1>
+                      <div className="flex items-center gap-2">
+                        <h1 className="text-2xl font-bold">
+                          {instructor.profile?.full_name || 'Instructor'}
+                        </h1>
+                        {instructor.adi_verification_status === 'verified' && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white">
+                                <CheckCircle2 className="h-4 w-4" />
+                              </div>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              <p className="font-medium">Verified ADI Instructor</p>
+                              <p className="text-xs text-muted-foreground">
+                                ADI Badge: {instructor.adi_badge_number}
+                              </p>
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
+                      </div>
                       {user && userRole === 'learner' && (
                         <Button
                           variant="outline"

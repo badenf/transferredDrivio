@@ -661,7 +661,7 @@ export default function LearnerDashboard() {
             <TabsTrigger value="upcoming" className="px-4">
               Upcoming
               {upcomingBookings.length > 0 && (
-                <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
+                <Badge className="ml-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs">
                   {upcomingBookings.length}
                 </Badge>
               )}
@@ -671,7 +671,7 @@ export default function LearnerDashboard() {
               <Ticket className="mr-2 h-4 w-4" />
               Credits
               {totalCredits > 0 && (
-                <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
+                <Badge className="ml-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs">
                   {totalCredits}
                 </Badge>
               )}
@@ -680,7 +680,7 @@ export default function LearnerDashboard() {
               <Heart className="mr-2 h-4 w-4" />
               Favourites
               {favourites.length > 0 && (
-                <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
+                <Badge className="ml-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs">
                   {favourites.length}
                 </Badge>
               )}
@@ -689,7 +689,7 @@ export default function LearnerDashboard() {
               <Bell className="mr-2 h-4 w-4" />
               Waiting List
               {waitingList.length > 0 && (
-                <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
+                <Badge className="ml-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs">
                   {waitingList.length}
                 </Badge>
               )}
@@ -698,7 +698,7 @@ export default function LearnerDashboard() {
               <MessageSquare className="mr-2 h-4 w-4" />
               Messages
               {unreadCount > 0 && (
-                <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs">
+                <Badge className="ml-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs">
                   {unreadCount}
                 </Badge>
               )}

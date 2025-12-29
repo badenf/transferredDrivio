@@ -26,3 +26,6 @@ verify_jwt = false
 
 [functions.check-connect-status]
 verify_jwt = false
+
+[functions.undo-lesson-completion]
+verify_jwt = false

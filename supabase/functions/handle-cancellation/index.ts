@@ -33,10 +33,10 @@ serve(async (req) => {
     const { bookingId } = await req.json();
     console.log("Processing cancellation for booking:", bookingId);
 
-    // Get booking details with transaction
+    // Get booking details with transaction and package purchase info
     const { data: booking, error: bookingError } = await supabaseClient
       .from("bookings")
-      .select("*, transactions(*)")
+      .select("*, transactions(*), package_purchase_id")
       .eq("id", bookingId)
       .single();
 
@@ -48,6 +48,47 @@ serve(async (req) => {
       });
     }
 
+    // Check if this booking was paid with credits
+    if (booking.package_purchase_id) {
+      console.log("Booking was paid with credits, restoring credit to package:", booking.package_purchase_id);
+
+      // Restore the credit to the package
+      const { data: packagePurchase, error: pkgError } = await supabaseClient
+        .from("package_purchases")
+        .select("lessons_remaining, lessons_used")
+        .eq("id", booking.package_purchase_id)
+        .single();
+
+      if (!pkgError && packagePurchase) {
+        await supabaseClient
+          .from("package_purchases")
+          .update({
+            lessons_remaining: packagePurchase.lessons_remaining + 1,
+            lessons_used: Math.max(0, packagePurchase.lessons_used - 1)
+          })
+          .eq("id", booking.package_purchase_id);
+
+        console.log("Credit restored successfully");
+      }
+
+      // Update booking status to cancelled
+      await supabaseClient
+        .from("bookings")
+        .update({ status: "cancelled" })
+        .eq("id", bookingId);
+
+      return new Response(JSON.stringify({
+        success: true,
+        refundAmount: 0,
+        chargeAmount: 0,
+        cancellationType: "credit_restored",
+        message: "Booking cancelled and credit restored to your package."
+      }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Regular Stripe payment cancellation flow
     // Get platform settings
     const { data: settings } = await supabaseClient
       .from("platform_settings")

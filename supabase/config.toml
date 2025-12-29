@@ -29,3 +29,6 @@ verify_jwt = false
 
 [functions.undo-lesson-completion]
 verify_jwt = false
+
+[functions.use-package-credit]
+verify_jwt = false

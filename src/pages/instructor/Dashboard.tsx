@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays, RefreshCw, Repeat, Bell, DollarSign, CreditCard } from 'lucide-react';
+import { Calendar, Clock, Users, Star, Settings, MessageSquare, Check, X, CalendarDays, RefreshCw, Repeat, Bell, DollarSign, CreditCard, Pencil } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -13,6 +13,7 @@ import { format } from 'date-fns';
 import { LessonCalendar } from '@/components/calendar/LessonCalendar';
 import { RescheduleDialog } from '@/components/booking/RescheduleDialog';
 import { CancelBookingDialog } from '@/components/booking/CancelBookingDialog';
+import { EditBookingDialog } from '@/components/booking/EditBookingDialog';
 import { StripeConnectCard } from '@/components/payments/StripeConnectCard';
 import { EarningsOverview } from '@/components/payments/EarningsOverview';
 import { usePlatformSettings } from '@/hooks/usePlatformSettings';
@@ -85,6 +86,10 @@ export default function InstructorDashboard() {
   // Cancel/Decline state
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [selectedBookingForCancel, setSelectedBookingForCancel] = useState<Booking | null>(null);
+
+  // Edit past booking state
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [selectedBookingForEdit, setSelectedBookingForEdit] = useState<Booking | null>(null);
 
   useEffect(() => {
     if (!loading && (!user || userRole !== 'instructor')) {
@@ -673,10 +678,21 @@ export default function InstructorDashboard() {
                             </span>
                           </div>
                         </div>
-                        <div className="text-right">
+                        <div className="flex items-center gap-4">
                           <p className="font-semibold text-primary">
                             £{Number(booking.total_price).toFixed(0)}
                           </p>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedBookingForEdit(booking);
+                              setEditDialogOpen(true);
+                            }}
+                          >
+                            <Pencil className="mr-1 h-4 w-4" />
+                            Edit
+                          </Button>
                         </div>
                       </div>
                     </CardContent>
@@ -798,6 +814,20 @@ export default function InstructorDashboard() {
             bookingId={selectedBookingForCancel.id}
             recurringGroupId={selectedBookingForCancel.recurring_group_id}
             onCancel={fetchDashboardData}
+          />
+        )}
+
+        {/* Edit Past Booking Dialog */}
+        {selectedBookingForEdit && (
+          <EditBookingDialog
+            open={editDialogOpen}
+            onOpenChange={(open) => {
+              setEditDialogOpen(open);
+              if (!open) setSelectedBookingForEdit(null);
+            }}
+            bookingId={selectedBookingForEdit.id}
+            currentStatus={selectedBookingForEdit.status}
+            onUpdate={fetchDashboardData}
           />
         )}
       </div>

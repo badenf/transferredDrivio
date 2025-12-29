@@ -13,7 +13,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.process-lesson-completion]
-verify_jwt = false
+verify_jwt = true
 
 [functions.handle-cancellation]
 verify_jwt = false
@@ -28,7 +28,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.undo-lesson-completion]
-verify_jwt = false
+verify_jwt = true
 
 [functions.use-package-credit]
 verify_jwt = false

@@ -12,10 +12,34 @@ serve(async (req) => {
   }
 
   try {
+    // Authentication check
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      console.error("No authorization header provided");
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const supabaseClient = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
+
+    // Verify user token
+    const token = authHeader.replace("Bearer ", "");
+    const { data: { user }, error: userError } = await supabaseClient.auth.getUser(token);
+
+    if (userError || !user) {
+      console.error("User verification failed:", userError);
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    console.log("Authenticated user:", user.id);
 
     const { bookingId, newStatus } = await req.json();
     console.log("Undoing lesson completion for booking:", bookingId, "to status:", newStatus);
@@ -50,6 +74,29 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    // Authorization check: Only the instructor who owns this booking or admin can undo
+    const isInstructor = booking.instructor_profiles.user_id === user.id;
+    
+    // Check if user is admin
+    const { data: adminRole } = await supabaseClient
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("role", "admin")
+      .maybeSingle();
+
+    const isAdmin = !!adminRole;
+
+    if (!isInstructor && !isAdmin) {
+      console.error("User not authorized. User:", user.id, "Instructor user_id:", booking.instructor_profiles.user_id);
+      return new Response(JSON.stringify({ error: "Forbidden: Only the instructor or admin can undo lesson completion" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    console.log("Authorization passed. isInstructor:", isInstructor, "isAdmin:", isAdmin);
 
     // Only allow undoing completed bookings
     if (booking.status !== "completed") {

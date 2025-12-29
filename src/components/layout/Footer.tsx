@@ -12,7 +12,7 @@ export function Footer() {
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
                 <Car className="h-5 w-5" />
               </div>
-              <span>DriveMate</span>
+              <span>Drivio</span>
             </Link>
             <p className="text-sm text-muted-foreground">
               Connecting learner drivers with qualified instructors. Start your driving journey today!
@@ -81,7 +81,7 @@ export function Footer() {
         </div>
 
         <div className="mt-12 border-t border-border pt-6 text-center text-sm text-muted-foreground">
-          <p>&copy; {new Date().getFullYear()} DriveMate. All rights reserved.</p>
+          <p>&copy; {new Date().getFullYear()} Drivio. All rights reserved.</p>
         </div>
       </div>
     </footer>

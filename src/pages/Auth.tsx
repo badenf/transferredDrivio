@@ -120,7 +120,7 @@ export default function Auth() {
         <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
           <Car className="h-6 w-6" />
         </div>
-        <span>DriveMate</span>
+        <span>Drivio</span>
       </Link>
 
       <Card className="w-full max-w-md shadow-elevated">
@@ -130,7 +130,7 @@ export default function Auth() {
           </CardTitle>
           <CardDescription>
             {mode === 'signup'
-              ? 'Join DriveMate to start your driving journey'
+              ? 'Join Drivio to start your driving journey'
               : 'Sign in to continue to your account'}
           </CardDescription>
         </CardHeader>

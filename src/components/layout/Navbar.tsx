@@ -95,7 +95,7 @@ export function Navbar() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
               <Car className="h-5 w-5" />
             </div>
-            <span>DriveMate</span>
+            <span>Drivio</span>
           </Link>
 
           {/* Desktop Navigation */}
